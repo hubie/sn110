@@ -87,7 +87,10 @@ Offset    Size     Content
 0x1000    varies   Payload (compressed kernel + Minix filesystem)
 ```
 
-The checksum algorithm: `(sum of all 32-bit LE words in payload + 9) mod 2^32`
+The checksum algorithm: sum of all little-endian uint32 words from byte 4 to
+EOF, **skipping any word equal to `0xFFFFFFFF`**. The device's `nodecfg`
+pre-fills its read buffer with `0xFF` and excludes unmodified positions, which
+also skips legitimate `0xFFFFFFFF` data values in the file.
 
 The factory update process (`flashsw.sh`):
 
@@ -110,22 +113,28 @@ The factory update process (`flashsw.sh`):
 curl -s -T build/sn110dmx.bflt ftp://192.168.2.231/tmp/sn110dmx
 ```
 
-### Persistent Installation (Flash)
+### Persistent Installation (Flash Image)
+
+File-level operations (`cp`, `rm`, `chmod`, even `sync`) only modify the
+RAM copy of the filesystem — **changes are lost on reboot**. The only way
+to persist changes is to rebuild the entire flash partition image:
 
 ```bash
-# Upload to flash -- survives reboots, overwrites existing file
-curl -s -T build/sn110dmx.bflt ftp://192.168.2.231/usr/bin/sn110dmx
+# Build a custom .chk image with our firmware
+python3 tools/make_chk.py
+
+# Upload to device and trigger flash update
+./tools/install.sh 192.168.2.231
 ```
 
-### Config Save Safety
+See [Deploying to the Device](../getting-started/deploying.md) for the full
+procedure.
 
-The firmware uses **atomic write-to-tmp-then-rename** for config saves:
+### Config Persistence
 
-1. Write new config to `/tmp/220node.cfg.tmp`
-2. `rename()` to `/etc/220node.cfg`
-
-This prevents partial writes from corrupting the filesystem if the device
-loses power during a save.
+Device configuration (`nodecfg`) uses a **separate flash area** that persists
+independently of the filesystem image. The `nodecfg` utility writes directly
+to its own flash region, so config changes survive reboots without reflashing.
 
 ## Analysis Tool
 

@@ -89,7 +89,7 @@ a raw flash image — we can restore by:
 
 **What we now know (previously unknown):**
 - The `.chk` image format: 4-byte LE checksum + 4092 bytes padding + payload
-- The checksum algorithm: `(sum of 32-bit LE words after header + 9) & 0xFFFFFFFF`
+- The checksum algorithm: sum of LE uint32 words from byte 4 to EOF, skipping `0xFFFFFFFF` words
 - Two original Strand firmware images recovered from the Wayback Machine and stored
   in `dump/official-firmware/`
 

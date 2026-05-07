@@ -1,66 +1,55 @@
 #!/bin/sh
 #==============================================================================
-# SN110 Open Firmware — Device Install Script
+# SN110 Open Firmware — Device Flash Script (Reference Copy)
 #
-# This runs ON THE DEVICE via the /etc/rc install mechanism.
+# This is a REFERENCE copy of the script that runs on the device during a
+# flash install. The actual script is generated inline by tools/install.sh
+# and uploaded to /tmp/install.sh on the device.
+#
 # The /etc/rc boot script checks every 10 seconds for /tmp/install.arm;
 # when found, it runs /tmp/install.sh (this script).
 #
-# The host deploy.sh script uploads everything needed before triggering:
-#   /usr/bin/lxnetdmx.bak  — backup of original (FTP'd by host)
-#   /usr/bin/lxnetdmx      — new firmware binary (FTP'd by host)
-#   /tmp/install.sh        — this script
-#   /tmp/install.arm       — trigger file
+# This script performs the standard Strand flash update sequence:
+#   1. Validate the .chk image checksum
+#   2. Erase the main flash partition (/dev/blk5)
+#   3. Write the new firmware image to flash
+#   4. Verify the write matches the image
+#   5. Reboot into the new firmware
 #
-# What this does:
-#   1. Stops the running daemon
-#   2. Verifies the new binary is in place
-#   3. Sets permissions
-#   4. Displays LCD status
-#   5. The /etc/rc watchdog auto-restarts the new binary
+# Prerequisites (uploaded by host deploy script before triggering):
+#   /tmp/sn110.chk   — firmware image (.chk format)
+#   /tmp/install.sh  — this script
+#   /tmp/install.arm — trigger file
+#
+# ⚠️  DO NOT POWER OFF DURING FLASH — the device will be unbootable!
+#     (Recovery via BOOTP/TFTP is possible but not convenient.)
 #
 # Copyright (c) 2026 SN110 Open Firmware Contributors
 # SPDX-License-Identifier: MIT
 #==============================================================================
 
-echo sn110: Open Firmware Installer v0.1
-/usr/bin/sn110lcd /dev/lcd0 usermsg Installing Open_Firmware. Please_wait...
-
-# Stop the running daemon
-echo sn110: Stopping running daemon...
-if exists /sbin/nodecfg        /sbin/nodecfg kill all
+echo sn110: Flash update starting...
+rm /tmp/install.arm
+if exists /usr/bin/sn110lcd /usr/bin/sn110lcd /dev/lcd0 usermsg Flashing firmware. DO_NOT_POWER_OFF!
+echo sn110: Validating checksum...
+nodecfg checksum /tmp/sn110.chk
+if !ok goto FlashFail
+echo sn110: Erasing flash...
+eflash /dev/blk5
+echo sn110: Verifying erase...
+vflash . /dev/blk5
+if !ok goto FlashFail
+echo sn110: Writing flash...
+wflash /tmp/sn110.chk /dev/blk5
+echo sn110: Verifying write...
+vflash /tmp/sn110.chk /dev/blk5
+if !ok goto FlashFail
+echo sn110: Flash complete! Rebooting...
+if exists /usr/bin/sn110lcd /usr/bin/sn110lcd /dev/lcd0 usermsg Flash_complete! Rebooting...
 sleep 2
-
-# Verify new binary was placed by host deploy
-if not exists /usr/bin/lxnetdmx goto MissingBinary
-
-# Verify backup exists
-if not exists /usr/bin/lxnetdmx.bak goto NoBackup
-echo sn110: Backup verified at /usr/bin/lxnetdmx.bak
-goto SetPerms
-
-NoBackup:
-echo sn110: WARNING - no backup at /usr/bin/lxnetdmx.bak
-echo sn110: Use restore.sh from your PC to recover original firmware
-
-SetPerms:
-echo sn110: Setting permissions...
-chmod 755 /usr/bin/lxnetdmx
-if exists /usr/bin/lxnetdmx.bak chmod 755 /usr/bin/lxnetdmx.bak
-
-# Clean up temp files
-if exists /tmp/sn110dmx        rm /tmp/sn110dmx
-
-echo sn110: Installation complete!
-/usr/bin/sn110lcd /dev/lcd0 usermsg Open_Firmware installed! Starting...
-
-# The /etc/rc watchdog will auto-start /usr/bin/lxnetdmx
+/bin/sh /cgi-bin/reboot.cgi
 goto End
-
-MissingBinary:
-echo sn110: ERROR - /usr/bin/lxnetdmx not found!
-echo sn110: The deploy script must FTP the binary to /usr/bin/lxnetdmx
-/usr/bin/sn110lcd /dev/lcd0 usermsg Install FAILED. Binary_missing.
-goto End
-
+FlashFail:
+echo sn110: *** FLASH FAILED — aborting, do NOT reboot ***
+if exists /usr/bin/sn110lcd /usr/bin/sn110lcd /dev/lcd0 usermsg FLASH_FAILED! See_console.
 End:
