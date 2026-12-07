@@ -5,6 +5,7 @@
 # open firmware. Survives power cycles and reboots.
 #
 # Usage: ./tools/install.sh [ip_address]
+#        DRY_RUN=1 ./tools/install.sh <ip>   build and check only, do not flash
 #        Default IP: 192.168.0.71
 #
 # How it works:
@@ -23,9 +24,11 @@
 #
 #   After reboot, the device runs our firmware permanently.
 #
-#   The original .chk image is required as a base (for the kernel and other
-#   filesystem contents). It is expected at dump/official-firmware/sn110-2_10_5.chk
-#   (override with BASE_CHK=...).
+#   Strand's original .chk image is the base (for the kernel and other
+#   filesystem contents). By default it is read from the device itself
+#   (tools/fetch_device_base.py: a read-only CGI in RAM serves the firmware
+#   banks over HTTP), so no JTAG dump is needed. To use an image you
+#   already have, set BASE_CHK=<file.chk>.
 #
 #   As a precaution, the base kernel must be at least as new as the device's
 #   (an older kernel may not support newer boards, and the bootloader would
@@ -45,7 +48,12 @@ cd "$PROJECT_DIR"
 
 IP="${1:-192.168.0.71}"
 BINARY="build/sn110dmx.bflt"
-BASE_CHK="${BASE_CHK:-dump/official-firmware/sn110-2_10_5.chk}"
+if [ -n "$BASE_CHK" ]; then
+    FETCH_BASE=0
+else
+    FETCH_BASE=1
+    BASE_CHK="build/device-base.chk"
+fi
 CUSTOM_CHK="build/sn110-custom.chk"
 BACKUP_DIR="dump/firmware/usr/bin"
 BACKUP_FILE="$BACKUP_DIR/lxnetdmx"
@@ -58,7 +66,11 @@ echo "╚═══════════════════════�
 echo ""
 echo "  Device:   $IP"
 echo "  Binary:   $BINARY"
-echo "  Base:     $BASE_CHK"
+if [ "$FETCH_BASE" = 1 ]; then
+    echo "  Base:     read from the device → $BASE_CHK"
+else
+    echo "  Base:     $BASE_CHK"
+fi
 echo ""
 
 # ── Pre-flight checks ──────────────────────────────────────────────
@@ -75,14 +87,14 @@ if [ ! -f "build/cgi_config.bflt" ]; then
     exit 1
 fi
 
-if [ ! -f "$BASE_CHK" ]; then
+if [ "$FETCH_BASE" = 1 ] && [ ! -f "build/flashread.bflt" ]; then
+    echo "❌ build/flashread.bflt not found (needed to read the base image from the device)"
+    echo "   Build it first:  make docker-flashread-bflt"
+    exit 1
+fi
+
+if [ "$FETCH_BASE" = 0 ] && [ ! -f "$BASE_CHK" ]; then
     echo "❌ Base firmware image not found: $BASE_CHK"
-    echo "   This file is required to build the flash image."
-    echo ""
-    echo "   Extract it from a JTAG flash dump of a working SN110:"
-    echo "     python3 tools/extract_chk.py <flash_dump.bin>"
-    echo "   (see docs/recovery/jtag-recovery.md). Do NOT substitute the public"
-    echo "   v2.6.11 image unless the device itself runs v2.6.11."
     exit 1
 fi
 
@@ -101,6 +113,18 @@ if ! ping -c 1 -W 3 "$IP" > /dev/null 2>&1; then
     exit 1
 fi
 echo "  ✅ Device reachable"
+
+# ── Base image from the device itself ───────────────────────────────
+
+if [ "$FETCH_BASE" = 1 ]; then
+    echo ""
+    echo "Reading the base firmware from the device..."
+    if ! python3 tools/fetch_device_base.py "$IP" --output "$BASE_CHK"; then
+        echo "  ❌ Could not get a base image from the device."
+        echo "     To use an image you already have:  BASE_CHK=<file.chk> $0 $IP"
+        exit 1
+    fi
+fi
 
 # ── Backup original firmware (local copy) ───────────────────────────
 
@@ -140,6 +164,12 @@ echo "Checking image kernel against the device's kernel..."
 if ! python3 tools/make_chk.py --base "$CUSTOM_CHK" --check-device "$IP"; then
     echo "  ❌ Refusing to flash (see above)."
     exit 1
+fi
+
+if [ "${DRY_RUN:-0}" = 1 ]; then
+    echo ""
+    echo "DRY_RUN=1: image built and checked ($CUSTOM_CHK). Nothing was flashed."
+    exit 0
 fi
 
 # ── Flash using factory install mechanism ──────────────────────────

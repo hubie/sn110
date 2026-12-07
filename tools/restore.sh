@@ -11,8 +11,9 @@
 # + flashsw.sh) to flash the original .chk image back to the device.
 # Changes persist across power cycles.
 #
-# The image defaults to dump/official-firmware/sn110-2_10_5.chk (override
-# with ORIGINAL_CHK=...). Before flashing, the device's /proc/version is
+# By default the Strand image is read from the device itself
+# (tools/fetch_device_base.py; the backup bank normally holds the factory
+# image). Set ORIGINAL_CHK=<file.chk> to use an image you already have. Before flashing, the device's /proc/version is
 # checked over telnet: as a precaution, an image with an older kernel than
 # the device's is refused.
 #
@@ -26,7 +27,12 @@ PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 cd "$PROJECT_DIR"
 
 IP="${1:-192.168.0.71}"
-ORIGINAL_CHK="${ORIGINAL_CHK:-dump/official-firmware/sn110-2_10_5.chk}"
+if [ -n "$ORIGINAL_CHK" ]; then
+    FETCH_BASE=0
+else
+    FETCH_BASE=1
+    ORIGINAL_CHK="build/device-base.chk"
+fi
 FTP_USER="anonymous"
 FTP_PASS="anonymous"
 
@@ -35,23 +41,25 @@ echo "║  SN110 Open Firmware — Restore Original      ║"
 echo "╚══════════════════════════════════════════════╝"
 echo ""
 echo "  Device:   $IP"
-echo "  Image:    $ORIGINAL_CHK"
+if [ "$FETCH_BASE" = 1 ]; then
+    echo "  Image:    Strand firmware read from the device → $ORIGINAL_CHK"
+else
+    echo "  Image:    $ORIGINAL_CHK"
+fi
 echo ""
 
 # ── Pre-flight checks ──────────────────────────────────────────────
 
-if [ ! -f "$ORIGINAL_CHK" ]; then
-    echo "❌ Original firmware image not found: $ORIGINAL_CHK"
-    echo ""
-    echo "   Extract it from a JTAG flash dump of a working SN110:"
-    echo "     python3 tools/extract_chk.py <flash_dump.bin>"
-    echo "   Do NOT substitute the public v2.6.11 image unless the device"
-    echo "   itself runs v2.6.11."
+if [ "$FETCH_BASE" = 1 ] && [ ! -f "build/flashread.bflt" ]; then
+    echo "❌ build/flashread.bflt not found (needed to read the image from the device)"
+    echo "   Build it first:  make docker-flashread-bflt"
     exit 1
 fi
 
-CHK_SIZE=$(wc -c < "$ORIGINAL_CHK" | tr -d ' ')
-echo "  Image size: $CHK_SIZE bytes"
+if [ "$FETCH_BASE" = 0 ] && [ ! -f "$ORIGINAL_CHK" ]; then
+    echo "❌ Original firmware image not found: $ORIGINAL_CHK"
+    exit 1
+fi
 
 echo ""
 echo "Checking connectivity..."
@@ -60,6 +68,21 @@ if ! ping -c 1 -W 3 "$IP" > /dev/null 2>&1; then
     exit 1
 fi
 echo "  ✅ Device reachable"
+
+# ── Base image from the device itself ───────────────────────────────
+
+if [ "$FETCH_BASE" = 1 ]; then
+    echo ""
+    echo "Reading the base firmware from the device..."
+    if ! python3 tools/fetch_device_base.py "$IP" --output "$ORIGINAL_CHK"; then
+        echo "  ❌ Could not get a base image from the device."
+        echo "     To use an image you already have:  ORIGINAL_CHK=<file.chk> $0 $IP"
+        exit 1
+    fi
+fi
+
+CHK_SIZE=$(wc -c < "$ORIGINAL_CHK" | tr -d ' ')
+echo "  Image size: $CHK_SIZE bytes"
 
 # ── Verify .chk checksum ───────────────────────────────────────────
 
