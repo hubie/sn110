@@ -113,8 +113,11 @@ device exactly (board rev V2.6.11, date 16/08/2004). (auto memory [claude])
 - 32-bit LE word sum of `data[4:]` was **very close** to the stored value (LE
   interpretation): off by exactly **9**.
 - Tested the second firmware file — also off by exactly 9.
-- Algorithm confirmed: `checksum = (sum_of_32bit_LE_words + 9) & 0xFFFFFFFF`
-- Verified: computed checksums match stored values in both files **perfectly**.
+- Initially concluded K=9 additive constant. Later disproved — see below.
+- **Correct algorithm** (confirmed by disassembling `/sbin/nodecfg`): sum of all
+  LE uint32 words from byte 4 to EOF, **skipping any word equal to `0xFFFFFFFF`**.
+  The "K=9" was simply 9 legitimate `0xFFFFFFFF` words in the compressed
+  filesystem that our sum incorrectly included.
 
 ## Root Cause / Key Discovery
 
@@ -132,13 +135,15 @@ or `/dev/blk3` (backup partition).
 ### Checksum Algorithm
 
 ```
-checksum = (sum of all 32-bit little-endian words from byte 4 to EOF, + 9) & 0xFFFFFFFF
+checksum = sum of all LE uint32 words from byte 4 to EOF, skipping any word == 0xFFFFFFFF
 ```
 
-The constant `+9` is baked into the original Strand toolchain. Its origin is unknown
-(may be an artifact of padding contributing a fixed value, or a deliberate magic
-constant), but it is consistent across both firmware versions and must be reproduced
-exactly.
+The device's `/sbin/nodecfg checksum` pre-fills its 4KB read buffer with
+`memset(buf, 0xFF, 4096)` and uses `CMN r2, #1; MOVNE r6, r3` to exclude
+unmodified buffer positions from the sum. This handles partial reads at EOF,
+but also skips legitimate `0xFFFFFFFF` data values in the file. The earlier
+"+9" theory was caused by 9 such words in the v2.6.11 compressed filesystem
+being incorrectly included in our sum.
 
 ### On-Device Flash Update Flow (flashsw.sh)
 
@@ -164,13 +169,9 @@ def verify_chk(path):
         data = f.read()
 
     stored = struct.unpack('<I', data[:4])[0]
-
-    s32 = 0
-    for i in range(4, len(data), 4):
-        if i + 4 <= len(data):
-            s32 = (s32 + struct.unpack('<I', data[i:i+4])[0]) & 0xFFFFFFFF
-
-    computed = (s32 + 9) & 0xFFFFFFFF
+    body = data[4:]
+    words = struct.unpack('<' + 'I' * (len(body) // 4), body[:len(body) // 4 * 4])
+    computed = sum(w for w in words if w != 0xFFFFFFFF) & 0xFFFFFFFF
     return computed == stored
 ```
 
@@ -193,12 +194,9 @@ def build_chk(payload_path, output_path):
     # Body = padding + payload (everything after the 4-byte checksum)
     body = padding + payload
 
-    # Sum all 32-bit LE words in the body
-    s32 = 0
-    for i in range(0, len(body), 4):
-        s32 = (s32 + struct.unpack('<I', body[i:i+4])[0]) & 0xFFFFFFFF
-
-    checksum = (s32 + 9) & 0xFFFFFFFF
+    # Sum all 32-bit LE words, skipping 0xFFFFFFFF (matches nodecfg behavior)
+    words = struct.unpack('<' + 'I' * (len(body) // 4), body)
+    checksum = sum(w for w in words if w != 0xFFFFFFFF) & 0xFFFFFFFF
 
     with open(output_path, 'wb') as f:
         f.write(struct.pack('<I', checksum))
