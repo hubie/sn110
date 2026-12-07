@@ -19,6 +19,8 @@
 #include "../src/sacn/sacn.h"
 #include "../src/sacn/sacn_tx.h"
 #include "../src/artnet/artnet.h"
+#include "../src/artnet/artnet_merge.h"
+#include "../src/artnet/artnet_subs.h"
 #include "../src/shownet/shownet.h"
 #include "../src/config/config.h"
 #include "../src/cgi/cgi_parse.h"
@@ -219,6 +221,234 @@ static void test_artnet_constants(void) {
     assert(ARTNET_PORT == 6454);
     assert(ARTNET_PROTOCOL_VERSION == 14);
     assert(strcmp(ARTNET_MAGIC, "Art-Net") == 0);
+}
+
+/* Build an ArtDmx datagram by hand (independent of artnet_build_dmx) */
+static int make_artdmx(uint8_t *b, uint8_t seq, uint8_t phys, uint16_t pa,
+                       uint16_t len, uint8_t fill) {
+    memset(b, 0, 18 + 512);
+    memcpy(b, "Art-Net", 8);
+    b[8] = 0x00; b[9] = 0x50;              /* OpDmx, low byte first */
+    b[10] = 0; b[11] = 14;
+    b[12] = seq; b[13] = phys;
+    b[14] = pa & 0xFF; b[15] = (pa >> 8) & 0x7F;
+    b[16] = len >> 8; b[17] = len & 0xFF;
+    memset(b + 18, fill, len);
+    return 18 + len;
+}
+
+static void test_artnet_port_address(void) {
+    assert(ARTNET_PA(0, 0, 0) == 0);
+    assert(ARTNET_PA(0, 1, 1) == 17);
+    assert(ARTNET_PA(1, 0, 0) == 256);
+    assert(ARTNET_PA(127, 15, 15) == 32767);
+    assert(ARTNET_PA_NET(32767) == 127 && ARTNET_PA_SUB(32767) == 15 &&
+           ARTNET_PA_UNI(32767) == 15);
+    assert(ARTNET_PA_NET(21) == 0 && ARTNET_PA_SUB(21) == 1 && ARTNET_PA_UNI(21) == 5);
+}
+
+static void test_artnet_parse_dmx(void) {
+    uint8_t b[600]; artnet_msg_t m; int n;
+    uint16_t pas[] = {0, 15, 16, 255, 256, 32767};
+    unsigned i;
+
+    for (i = 0; i < sizeof(pas) / sizeof(pas[0]); i++) {
+        n = make_artdmx(b, 7, 1, pas[i], 512, 0xAB);
+        assert(artnet_parse(b, n, &m) == ARTNET_MSG_DMX);
+        assert(m.u.dmx.port_address == pas[i]);
+        assert(m.u.dmx.sequence == 7 && m.u.dmx.physical == 1);
+        assert(m.u.dmx.length == 512 && m.u.dmx.data[511] == 0xAB);
+    }
+    /* Odd length is tolerated */
+    n = make_artdmx(b, 0, 0, 1, 3, 9);
+    assert(artnet_parse(b, n, &m) == ARTNET_MSG_DMX && m.u.dmx.length == 3);
+    /* Header claims more than the datagram carries: clamp to the datagram */
+    n = make_artdmx(b, 0, 0, 1, 100, 1);
+    b[16] = 2; b[17] = 0;                   /* claims 512 */
+    assert(artnet_parse(b, n, &m) == ARTNET_MSG_DMX && m.u.dmx.length == 100);
+    /* Zero length, short packet, bad magic, old protocol version */
+    n = make_artdmx(b, 0, 0, 1, 2, 1); b[17] = 0;
+    assert(artnet_parse(b, n, &m) == ARTNET_MSG_NONE);
+    assert(artnet_parse(b, 12, &m) == ARTNET_MSG_NONE);
+    n = make_artdmx(b, 0, 0, 1, 2, 1); b[0] = 'X';
+    assert(artnet_parse(b, n, &m) == ARTNET_MSG_NONE);
+    n = make_artdmx(b, 0, 0, 1, 2, 1); b[11] = 13;
+    assert(artnet_parse(b, n, &m) == ARTNET_MSG_NONE);
+    /* Unknown OpCode is ignored */
+    n = make_artdmx(b, 0, 0, 1, 2, 1); b[9] = 0x60;
+    assert(artnet_parse(b, n, &m) == ARTNET_MSG_NONE);
+}
+
+static void test_artnet_parse_poll_and_target(void) {
+    uint8_t b[32]; artnet_msg_t m;
+
+    memset(b, 0, sizeof(b));
+    memcpy(b, "Art-Net", 8); b[8] = 0x00; b[9] = 0x20; b[11] = 14;
+    assert(artnet_parse(b, 14, &m) == ARTNET_MSG_POLL);      /* old 14-byte poll */
+    assert(!m.u.poll.targeted && artnet_poll_matches(&m.u.poll, 999));
+
+    b[12] = 0x20;                                            /* Targeted Mode */
+    b[14] = 0x00; b[15] = 20;                                /* top = 20 */
+    b[16] = 0x00; b[17] = 10;                                /* bottom = 10 */
+    assert(artnet_parse(b, 22, &m) == ARTNET_MSG_POLL);
+    assert(m.u.poll.targeted && m.u.poll.target_top == 20 && m.u.poll.target_bottom == 10);
+    assert(artnet_poll_matches(&m.u.poll, 10) && artnet_poll_matches(&m.u.poll, 20));
+    assert(!artnet_poll_matches(&m.u.poll, 9) && !artnet_poll_matches(&m.u.poll, 21));
+    assert(artnet_parse(b, 13, &m) == ARTNET_MSG_NONE);      /* too short */
+
+    b[9] = 0x52;                                             /* OpSync */
+    assert(artnet_parse(b, 14, &m) == ARTNET_MSG_SYNC);
+}
+
+static void test_artnet_poll_reply_layout(void) {
+    uint8_t b[ARTNET_POLL_REPLY_LEN]; artnet_msg_t m;
+    artnet_node_info_t node; artnet_port_info_t port;
+    int n;
+
+    memset(&node, 0, sizeof(node));
+    node.ip = (192u << 24) | (168u << 16) | (1u << 8) | 50u;
+    memcpy(node.mac, "\x00\xE0\x01\x12\x34\x56", 6);
+    node.short_name = "SN110";
+    node.long_name = "Strand SN110 (sn110dmx)";
+    node.fw_version = 0x0003;
+    node.dhcp_configured = 1;
+    port.mode = DMX_MODE_TX; port.port_address = ARTNET_PA(2, 3, 4);
+    port.data_active = 1; port.merging = 1;
+
+    n = artnet_build_poll_reply(b, &node, &port, 1);
+    assert(n == 239);
+    assert(memcmp(b, "Art-Net\0", 8) == 0 && b[8] == 0x00 && b[9] == 0x21);
+    assert(b[10] == 192 && b[11] == 168 && b[12] == 1 && b[13] == 50);
+    assert(b[14] == 0x36 && b[15] == 0x19);                  /* 0x1936, low first */
+    assert(b[18] == 2 && b[19] == 3);                        /* NetSwitch, SubSwitch */
+    assert(b[20] == ((ARTNET_OEM_CODE >> 8) & 0xFF) && b[21] == (ARTNET_OEM_CODE & 0xFF));
+    assert(strcmp((char *)b + 26, "SN110") == 0);
+    assert(strcmp((char *)b + 44, "Strand SN110 (sn110dmx)") == 0);
+    assert(strncmp((char *)b + 108, "#0001 [", 7) == 0);
+    assert(b[173] == 1);                                     /* NumPortsLo */
+    assert(b[174] == 0x80);                                  /* output, DMX512 */
+    assert(b[182] == (0x80 | 0x08));                         /* data + merging, HTP */
+    assert(b[190] == 4);                                     /* SwOut low nibble */
+    assert(b[200] == 0x00);                                  /* StNode */
+    assert(memcmp(b + 201, "\x00\xE0\x01\x12\x34\x56", 6) == 0);
+    assert(b[211] == 2);                                     /* BindIndex = port + 1 */
+    assert(b[212] & 0x08);                                   /* 15-bit Port-Address */
+    assert(b[212] & 0x02);                                   /* DHCP configured */
+
+    /* Our own reply parses back to the same Port-Address */
+    assert(artnet_parse(b, n, &m) == ARTNET_MSG_POLL_REPLY);
+    assert(m.u.reply.count == 1 && m.u.reply.addrs[0] == ARTNET_PA(2, 3, 4));
+    assert(m.u.reply.bind_index == 2 && m.u.reply.ip == node.ip);
+
+    /* Input port */
+    port.mode = DMX_MODE_RX; port.port_address = 5; port.data_active = 0;
+    artnet_build_poll_reply(b, &node, &port, 0);
+    assert(b[174] == 0x40 && b[186] == 5 && b[178] == 0 && b[211] == 1);
+    assert(artnet_parse(b, 239, &m) == ARTNET_MSG_POLL_REPLY && m.u.reply.addrs[0] == 5);
+    /* Truncated replies below 207 bytes are rejected */
+    assert(artnet_parse(b, 206, &m) == ARTNET_MSG_NONE);
+}
+
+static void test_artnet_build_dmx(void) {
+    uint8_t b[ARTNET_DMX_MAX_LEN], data[512]; artnet_msg_t m; int n;
+
+    memset(data, 0x42, sizeof(data));
+    n = artnet_build_dmx(b, 9, 1, ARTNET_PA(1, 2, 3), data, 3);
+    assert(n == 18 + 4);                                     /* odd length → even */
+    assert(b[8] == 0x00 && b[9] == 0x50 && b[11] == 14);
+    assert(b[12] == 9 && b[13] == 1 && b[16] == 0 && b[17] == 4);
+    assert(b[18 + 2] == 0x42 && b[18 + 3] == 0);             /* padding is zero */
+    assert(artnet_parse(b, n, &m) == ARTNET_MSG_DMX);
+    assert(m.u.dmx.port_address == ARTNET_PA(1, 2, 3) && m.u.dmx.length == 4);
+    assert(artnet_build_dmx(b, 0, 0, 0, data, 512) == 18 + 512);
+    assert(artnet_build_dmx(b, 0, 0, 0, data, 0) == 18 + 2);  /* minimum 2 */
+    assert(artnet_build_poll(b) == ARTNET_POLL_LEN);
+    assert(artnet_parse(b, ARTNET_POLL_LEN, &m) == ARTNET_MSG_POLL);
+}
+
+static void test_artnet_merge_htp(void) {
+    static artnet_merge_t mg;
+    uint8_t a[512], c[512];
+    uint32_t ipA = 0x0A000001, ipB = 0x0A000002, ipC = 0x0A000003;
+
+    memset(a, 0, sizeof(a)); memset(c, 0, sizeof(c));
+    a[0] = 200; a[1] = 10;
+    c[0] = 50;  c[1] = 90; c[2] = 7;
+    artnet_merge_init(&mg);
+    assert(artnet_merge_apply(&mg, ipA, 0, 1, a, 2, 1000));
+    assert(mg.data[0] == 200 && mg.length == 2 && !artnet_merge_is_merging(&mg, 1000));
+    assert(artnet_merge_apply(&mg, ipB, 0, 1, c, 3, 1010));
+    assert(mg.data[0] == 200 && mg.data[1] == 90 && mg.data[2] == 7 && mg.length == 3);
+    assert(artnet_merge_is_merging(&mg, 1010));
+    /* Third source ignored */
+    assert(!artnet_merge_apply(&mg, ipC, 0, 1, c, 3, 1020));
+    /* Same IP, different Physical = a different source (also third here) */
+    assert(!artnet_merge_apply(&mg, ipA, 1, 1, c, 3, 1020));
+    /* A failed source is held for 10 s, then dropped */
+    assert(artnet_merge_apply(&mg, ipB, 0, 2, c, 3, 1000 + 9000));
+    assert(mg.data[0] == 200);                               /* A still held */
+    assert(artnet_merge_apply(&mg, ipB, 0, 3, c, 3, 1000 + 10500));
+    assert(mg.data[0] == 50 && !artnet_merge_is_merging(&mg, 11500));
+    /* Now a new source can take A's slot */
+    assert(artnet_merge_apply(&mg, ipC, 0, 1, a, 2, 11600));
+}
+
+static void test_artnet_merge_sequence(void) {
+    static artnet_merge_t mg;
+    uint8_t d[2] = {1, 2};
+    uint32_t ip = 0x0A000001;
+
+    artnet_merge_init(&mg);
+    assert(artnet_merge_apply(&mg, ip, 0, 100, d, 2, 1000));
+    assert(!artnet_merge_apply(&mg, ip, 0, 99, d, 2, 1010));   /* older: dropped */
+    assert(artnet_merge_apply(&mg, ip, 0, 100, d, 2, 1020));   /* same: ok */
+    assert(artnet_merge_apply(&mg, ip, 0, 0, d, 2, 1030));     /* 0 disables */
+    assert(artnet_merge_apply(&mg, ip, 0, 255, d, 2, 1040));
+    assert(artnet_merge_apply(&mg, ip, 0, 1, d, 2, 1050));     /* wrap 255 → 1 */
+    assert(!artnet_merge_apply(&mg, ip, 0, 200, d, 2, 1060));  /* older across wrap */
+    assert(artnet_merge_apply(&mg, ip, 0, 200, d, 2, 1060 + 1500)); /* sender restarted */
+}
+
+static void test_artnet_sync(void) {
+    artnet_sync_t s;
+    uint32_t ip = 0x0A000001, other = 0x0A000009;
+
+    artnet_sync_init(&s);
+    assert(!artnet_sync_buffering(&s));
+    artnet_sync_note_dmx(&s, ip);
+    assert(!artnet_sync_receive(&s, other, 0, 100));          /* wrong IP */
+    assert(!artnet_sync_receive(&s, ip, 1, 100));             /* merging */
+    assert(artnet_sync_receive(&s, ip, 0, 100) && artnet_sync_buffering(&s));
+    assert(!artnet_sync_tick(&s, 100 + 3999));
+    assert(artnet_sync_tick(&s, 100 + 4000) && !artnet_sync_buffering(&s));
+    assert(!artnet_sync_tick(&s, 100 + 9000));
+}
+
+static void test_artnet_subscribers(void) {
+    static artnet_subs_t t;
+    artnet_poll_reply_t r;
+    uint32_t ips[8];
+    uint32_t a = 0x0A000010, b = 0x0A000011;
+
+    artnet_subs_init(&t);
+    memset(&r, 0, sizeof(r));
+    r.count = 2; r.addrs[0] = 5; r.addrs[1] = 6; r.bind_index = 1;
+    artnet_subs_update(&t, a, &r, 1000);
+    r.bind_index = 2; r.count = 1; r.addrs[0] = 5;           /* same device, 2nd bind */
+    artnet_subs_update(&t, a, &r, 1000);
+    r.bind_index = 1; r.addrs[0] = 7;
+    artnet_subs_update(&t, b, &r, 1000);
+
+    assert(artnet_subs_lookup(&t, 5, ips, 8, 1500) == 1 && ips[0] == a);  /* deduplicated */
+    assert(artnet_subs_lookup(&t, 7, ips, 8, 1500) == 1 && ips[0] == b);
+    assert(artnet_subs_lookup(&t, 9, ips, 8, 1500) == 0);
+    /* Expiry after the subscriber timeout */
+    assert(artnet_subs_lookup(&t, 5, ips, 8, 1000 + ARTNET_SUB_TIMEOUT_MS + 1) == 0);
+    /* A reply listing nothing removes the device */
+    artnet_subs_update(&t, b, &r, 20000);
+    r.count = 0;
+    artnet_subs_update(&t, b, &r, 20001);
+    assert(artnet_subs_lookup(&t, 7, ips, 8, 20002) == 0);
 }
 
 /* ========================================================================= */
@@ -1164,6 +1394,15 @@ int main(void) {
 
     printf("\nArt-Net:\n");
     TEST(artnet_constants);
+    TEST(artnet_port_address);
+    TEST(artnet_parse_dmx);
+    TEST(artnet_parse_poll_and_target);
+    TEST(artnet_poll_reply_layout);
+    TEST(artnet_build_dmx);
+    TEST(artnet_merge_htp);
+    TEST(artnet_merge_sequence);
+    TEST(artnet_sync);
+    TEST(artnet_subscribers);
 
     printf("\nShowNet:\n");
     TEST(shownet_constants);
