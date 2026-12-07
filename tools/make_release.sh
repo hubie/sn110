@@ -67,9 +67,19 @@ on the same network as the SN110.
 
          ./tools/install.sh <node-ip>
 
-     The installer reads Strand's base firmware from the node, builds the
-     new image, checks it, and flashes it. Do not switch off the node
-     while it flashes (about a minute). It reboots when it is done.
+     The installer reads Strand's base firmware from the node (this only
+     reads), builds the new image and checks it. Then it shows what it
+     will do and asks you to type "yes" before it changes anything.
+
+     It writes only the node's MAIN bank (the firmware it boots). The
+     BACKUP bank and the node's settings are not changed. Do not switch
+     off the node while it flashes (about a minute). It reboots when it
+     is done.
+
+     A copy of Strand's firmware from your node is kept in
+     ~/.sn110/bases/. Keep it: a later reinstall or restore uses it.
+     Running the installer again is safe; if the node already has this
+     firmware, it changes nothing.
 
   To check without flashing:   DRY_RUN=1 ./tools/install.sh <node-ip>
   To go back to Strand's firmware:   ./tools/restore.sh <node-ip>
