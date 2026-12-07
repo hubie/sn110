@@ -18,6 +18,16 @@ a specialized ARM-based network processor from the early 2000s.
 
 ## Board Details
 
+!!! note "Two units"
+    These pages draw on two SN110s with slightly different boards. Unit A is
+    the development unit; it has `BHK-C-V-0 0439` silk-screened next to the
+    Strand Lighting logo. Unit B is kept on its factory firmware. The
+    component-side photos (`board-top.jpg`, and the annotated one in
+    [JTAG & Test Points](test-points.md)) show unit B; the
+    [back of the board](#back-of-the-board) photo shows unit A. Which unit
+    the details below come from is still being checked.
+
+
 | Item | Value |
 |------|-------|
 | **Manufacturer** | Strand Lighting |

@@ -10,9 +10,11 @@ board (Strand p/n 220-604-0). For what to do once connected, see
 [board-top.jpg](img/board-top.jpg)). The labels are drawn by
 `tools/annotate_board.py`; edit its tables to correct or add one.*
 
-!!! note "Photo of the back wanted"
-    The two electrolytic capacitors are on the back of the board. A photo of
-    that side would let us show their polarity markings and designators.
+!!! note "This photo shows a different unit"
+    This is unit B; the JTAG work was done on unit A, whose board differs
+    slightly (see [Board Overview](board-overview.md#board-details)). The two
+    electrolytic capacitors are on the back of the board: see the
+    [back of the board](board-overview.md#back-of-the-board) photo (unit A).
 
 ## JTAG pads
 
