@@ -50,25 +50,23 @@ For the JTAG pads, the J-Link wiring, and where to take 3.3 V and GND, see
 [JTAG & Test Points](test-points.md), which has an annotated photo of the
 board.
 
-## I/O Board
+## Back of the Board
 
-A second PCB, marked **RB/REF2110/A** and dated 13/10/2004, carries the
-connectors. (The processor board is marked REF2108/A.)
+The back of the board carries the connectors and the two electrolytic
+capacitors of the power supply.
 
-![The I/O board (RB/REF2110/A), connector side](img/io-board.jpg)
+![The back of the board](img/board-back.jpg)
 
-What the photo shows:
-
-- the two 5-pin XLR DMX connectors along the top edge
-- **SK5**, a large connector block on the right
-- **SK1**, an RJ45 jack on the bottom edge
-- a ribbon-cable connector on the left edge, probably the link to the
-  processor board
-- its own crystal (XTAL2) and a DIP-style part (U11)
-- three 10 µF / 25 V tantalum capacitors (C47, C48, C49) and two
-  electrolytic capacitors
-
-Which jack carries Ethernet and which carry DMX is not confirmed yet.
+- The two 5-pin XLR DMX connectors are along the top edge.
+- **SK5** is the large connector block on the right, and **SK1** is the RJ45
+  jack on the bottom edge. Which jack carries Ethernet and which carry DMX is
+  not confirmed yet.
+- The two electrolytic capacitors are the ones to replace on an old unit:
+  see [Capacitor Replacement](capacitor-replacement.md).
+- A ribbon-cable connector is on the left edge.
+- The sticker reads `RB/REF2110/A`, `MSC/0097-01/0505`, `13/10/2004` and
+  `M/30090 4E`. The silkscreen on the component side reads
+  `MARINER PROCESSOR PCB1144/5 REF2108/A`.
 
 ## Ports and Connectors
 
