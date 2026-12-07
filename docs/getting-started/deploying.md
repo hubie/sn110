@@ -78,7 +78,10 @@ python3 tools/fetch_device_base.py <node-ip> --output my-sn110-base.chk
 
 Why a helper program: the node's FTP server refuses device files ("not a
 plain file"), and its RAM filesystem has only about 430 KB free, too little
-for a copy of a 1.9 MB bank.
+for a copy of a 1.9 MB bank. The helper reads the memory-mapped flash
+directly, not through `/dev/blk3` and `/dev/blk5`: on this kernel, reading
+the block devices keeps both banks (about 3.9 MB) in the node's 14 MB of
+RAM, and the node then runs short of memory.
 
 !!! danger "The base must match the firmware your board runs"
     The base image's kernel must be **at least as new as the kernel on the
