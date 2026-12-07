@@ -67,7 +67,8 @@ capacitors of the power supply.
     - What the **bottom** jack connects to is not known yet.
 - The two electrolytic capacitors are the ones to replace on an old unit:
   see [Capacitor Replacement](capacitor-replacement.md).
-- A ribbon-cable connector is on the left edge.
+- The ribbon-cable connector on the left edge is for the LCD. The cable was
+  unplugged for this photo.
 - The sticker reads `RB/REF2110/A`, `MSC/0097-01/0505`, `13/10/2004` and
   `M/30090 4E`. The silkscreen on the component side reads
   `MARINER PROCESSOR PCB1144/5 REF2108/A`.
