@@ -58,9 +58,13 @@ capacitors of the power supply.
 ![The back of the board](img/board-back.jpg)
 
 - The two 5-pin XLR DMX connectors are along the top edge.
-- **SK5** is the large connector block on the right, and **SK1** is the RJ45
-  jack on the bottom edge. Which jack carries Ethernet and which carry DMX is
-  not confirmed yet.
+- **SK1**, the single RJ45 jack on the bottom edge (it faces up in the
+  unit), is the Ethernet jack. Power comes in on it too (PoE).
+- **SK5**, the block on the right, is the double-stacked RJ45 jack:
+    - The **top** jack is wired to **both** DMX ports. The wiring is not
+      standard, so do not assume a standard DMX-over-Cat5 pinout (such as
+      ANSI E1.27-2) when you plug something in.
+    - What the **bottom** jack connects to is not known yet.
 - The two electrolytic capacitors are the ones to replace on an old unit:
   see [Capacitor Replacement](capacitor-replacement.md).
 - A ribbon-cable connector is on the left edge.
@@ -74,7 +78,9 @@ capacitors of the power supply.
 |------|------|---------|
 | **DMX 1** | 5-pin XLR | DMX512 I/O (configurable TX/RX) |
 | **DMX 2** | 5-pin XLR | DMX512 I/O (configurable TX/RX) |
-| **Ethernet** | RJ45 | 10/100 Ethernet |
+| **Ethernet** | RJ45 (SK1, single jack) | 10/100 Ethernet and PoE power input |
+| **DMX 1 + 2** | RJ45 (SK5, top of the stacked jack) | Both DMX ports on one jack, non-standard pinout |
+| **Unknown** | RJ45 (SK5, bottom of the stacked jack) | Not identified yet |
 | **LCD** | 96x32 pixel panel | Status display (16x4 characters, CP437 font) |
 
 ## Datasheets
