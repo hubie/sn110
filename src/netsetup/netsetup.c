@@ -53,7 +53,11 @@ static uint32_t read_iface_ip(int fd, const char *ifname)
     struct ifreq ifr;
     memset(&ifr, 0, sizeof(ifr));
     strncpy(ifr.ifr_name, ifname, IFNAMSIZ - 1);
+    /* Linux 2.0: AF_UNSPEC here makes SIOCGIFADDR return the MAC */
+    ifr.ifr_addr.sa_family = AF_INET;
     if (ioctl(fd, SIOCGIFADDR, &ifr) < 0)
+        return 0;
+    if (ifr.ifr_addr.sa_family != AF_INET)
         return 0;
     return sockaddr_to_ip(&ifr.ifr_addr);
 }
