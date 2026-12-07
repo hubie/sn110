@@ -214,6 +214,9 @@ static uint32_t detect_ip(void)
 
     memset(&ifr, 0, sizeof(ifr));
     memcpy(ifr.ifr_name, "eth0", 5);
+    /* Linux 2.0 quirk: with sa_family AF_UNSPEC (0), SIOCGIFADDR returns
+     * the hardware address instead of the IP. Ask for AF_INET explicitly. */
+    ifr.ifr_addr.sa_family = AF_INET;
 
     if (ioctl(fd, SIOCGIFADDR, &ifr) < 0) {
         close(fd);
@@ -222,6 +225,8 @@ static uint32_t detect_ip(void)
     close(fd);
 
     sin = (struct sockaddr_in *)&ifr.ifr_addr;
+    if (sin->sin_family != AF_INET)
+        return 0;
     return ntohl(sin->sin_addr.s_addr);
 }
 
