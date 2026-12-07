@@ -75,6 +75,7 @@ walk-through, see
 |---------|--------|--------|---------------|
 | v2.6.11 | #27, 5 Sep 2003 (rtl@k2.pyewack.net) | Public (Wayback Machine, `tools/fetch_base_image.sh`) | Only boards that run v2.6.11 |
 | v2.10.5 | #257, 24 Nov 2004 (mainr@charon.stranduk.com) | Extracted from blk3 of a JTAG flash dump (`tools/extract_chk.py`) | Boards shipped with v2.10.x (board dated 16/08/2004) |
+| v2.10.7 | 20 Dec 2004 (rtl@charon.stranduk.com) | Shown on the test unit's LCD before the first custom install, so it was in blk5. No copy was kept: the install overwrote it. If your unit runs it, dump it first. | — |
 
 To check what a device runs: `telnet <ip>` then `cat /proc/version`, or run
 `python3 tools/make_chk.py --check-device <ip>`.
@@ -160,7 +161,7 @@ The factory update process (`flashsw.sh`):
 
 ```bash
 # Upload to /tmp/ -- lost on reboot, no risk to flash
-curl -s -T build/sn110dmx.bflt ftp://192.168.2.231/tmp/sn110dmx
+curl -s -T build/sn110dmx.bflt ftp://192.168.1.50/tmp/sn110dmx
 ```
 
 ### Persistent Installation (Flash Image)
@@ -174,7 +175,7 @@ to persist changes is to rebuild the entire flash partition image:
 python3 tools/make_chk.py
 
 # Upload to device and trigger flash update
-./tools/install.sh 192.168.2.231
+./tools/install.sh 192.168.1.50
 ```
 
 See [Deploying to the Device](../getting-started/deploying.md) for the full

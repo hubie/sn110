@@ -17,14 +17,31 @@ failure (no bulging, no leaking).
 There are exactly two electrolytic capacitors on the SN110 board. Both should
 be replaced as a pair.
 
-| Location | Original Spec | Replacement Part |
+| Capacitor | Original Spec | Replacement Part |
 |----------|--------------|------------------|
-| C1 | 100 uF / 100V | Rubycon ZLH 100ZLH100MEFC10X20 |
-| C2 | 2200 uF / 25V | Rubycon ZLH 25ZLH2200MEFC12.5X30 |
+| Input (PoE side) | 100 uF / 100V | Rubycon ZLH 100ZLH100MEFC10X20 ([Digi-Key](https://www.digikey.com/en/products/detail/rubycon/100ZLH100MEFC10X20/3563824)) |
+| Output (3.3 V side) | 2200 uF / 25V | Rubycon ZLH 25ZLH2200MEFC12.5X30 ([Digi-Key](https://www.digikey.com/en/products/detail/rubycon/25ZLH2200MEFC12-5X30/3564206)) |
+
+### Where they are
+
+Both electrolytics sit on the **back** of the board; their leads come through
+to the component side, where they are easy to find and measure:
+
+- **Input, 100 µF / 100 V:** the two solder points just below the LM2576
+  regulator (U9). A trace from U9 pin 1 (VIN) runs into the left one. This
+  side carries the full PoE voltage (~48 V).
+- **Output, 2200 µF / 25 V:** the two solder points in the bottom-right
+  corner of the board. This is the 3.3 V rail.
+
+[![Annotated board photo showing the capacitor solder points](img/board-top-annotated.jpg)](img/board-top-annotated.jpg)
+
+For measuring the rail, see [JTAG & Test Points](test-points.md#33-v-and-gnd).
+The silkscreen labels "C1" and "C2" on the component side belong to small
+tantalum capacitors, not these two.
 
 ## Replacement Parts
 
-### 100 uF / 100V (C1)
+### 100 uF / 100V (input)
 
 | Parameter | Value |
 |-----------|-------|
@@ -36,7 +53,7 @@ be replaced as a pair.
 | **Dimensions** | 10mm dia x 20mm, 5mm lead pitch |
 | **DigiKey** | [100ZLH100MEFC10X20](https://www.digikey.com/en/products/detail/rubycon/100ZLH100MEFC10X20/3563824) |
 
-### 2200 uF / 25V (C2)
+### 2200 uF / 25V (output)
 
 | Parameter | Value |
 |-----------|-------|

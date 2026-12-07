@@ -198,7 +198,7 @@ ping. **This boot lives in RAM only. Do not power off.**
 ### 6. Reinstall the firmware with the device's own installer
 
 ```bash
-./tools/restore.sh 192.168.2.231
+./tools/restore.sh 192.168.1.50
 ```
 
 This uses the factory two-phase install (`swinstal.sh` → `flashsw.sh`):

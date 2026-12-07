@@ -22,7 +22,7 @@ a specialized ARM-based network processor from the early 2000s.
 |------|-------|
 | **Manufacturer** | Strand Lighting |
 | **Part number** | 220-604-0 |
-| **Revision** | V2.6.11 |
+| **Firmware label** | "V2.6.11" sticker on the flash chip (U5): the factory firmware version, not a board revision. This unit was running v2.10.5. |
 | **Date code** | 16/08/2004 |
 | **MAC prefix** | 00:E0:01 (Strand Lighting OUI) |
 
@@ -30,7 +30,7 @@ a specialized ARM-based network processor from the early 2000s.
 
 | Type | Size | Notes |
 |------|------|-------|
-| **SDRAM** | 16 MB (4 × Samsung) | About 14 MB is free for the kernel and programs |
+| **SDRAM** | 16 MB (U7, U15: 2 × Samsung K4S641632H, 64 Mbit) | About 14 MB is free for the kernel and programs |
 | **Flash** | 4 MB Intel TE28F320C3-B | Two firmware banks, a self-test log and the config sector |
 
 The root filesystem (Minix v1) is a **RAM disk**: at boot the kernel
@@ -47,7 +47,8 @@ regulator. Its two electrolytic capacitors are the usual cause of a "dead"
 unit: see [Capacitor Replacement](capacitor-replacement.md).
 
 For the JTAG pads, the J-Link wiring, and where to take 3.3 V and GND, see
-[JTAG & Test Points](test-points.md).
+[JTAG & Test Points](test-points.md), which has an annotated photo of the
+board.
 
 ## Ports and Connectors
 

@@ -4,15 +4,23 @@ Where to connect a JTAG adapter, a meter or a bench supply on the SN110 main
 board (Strand p/n 220-604-0). For what to do once connected, see
 [JTAG Recovery](../recovery/jtag-recovery.md).
 
-!!! note "Photos wanted"
-    This page has no photos yet. If you have the board out, a labelled photo
-    of the JTAG pads and the power-supply corner would help a lot.
+[![SN110 main board, component side, annotated](img/board-top-annotated.jpg)](img/board-top-annotated.jpg)
+
+*Component side of the main board (click to enlarge; unannotated:
+[board-top.jpg](img/board-top.jpg)). The labels are drawn by
+`tools/annotate_board.py`; edit its tables to correct or add one.*
+
+!!! note "Photo of the back wanted"
+    The two electrolytic capacitors are on the back of the board. A photo of
+    that side would let us show their polarity markings and designators.
 
 ## JTAG pads
 
 The NS7520's JTAG pins (208-QFP pins 170–174) are brought out to **five
 pads in a row along the left edge of the board, next to the NS7520**. There
 is no header; solder wires (or a cut ribbon cable) straight to the pads.
+**Pad 1 is the top pad** (nearest pin 157); pin numbers increase down the
+CPU's left side.
 
 | Pad | NS7520 pin | Signal |
 |-----|-----------|--------|
@@ -43,7 +51,7 @@ pin *N*; wire 1 has the stripe.
 
 | Ribbon wire | J-Link signal | SN110 |
 |---|---|---|
-| 1 | VTref | 3.3 V (see [Power](#33-v-and-gnd)) |
+| 1 | VTref | 3.3 V (see [3.3 V and GND](#33-v-and-gnd)) |
 | 2 | SWDIO / TMS | Pad 3 |
 | 3 | GND | Board GND |
 | 4 | SWCLK / TCK | Pad 4 |
@@ -71,15 +79,22 @@ The whole board runs from one 3.3 V rail.
 
 | What | Where |
 |---|---|
-| **3.3 V** | The **+** leg of the 2200 µF output capacitor (C2), or any NS7520 VCC pin: 26, 36, 52, 64, 78, 86, 104, 118, 130, 143, 156, 182, 186, 208 |
-| **GND** | The **−** leg of C2, or any NS7520 GND pin: 1, 27, 37, 53, 65, 79, 87, 105, 119, 131, 144, 157, 183, 188 |
+| **3.3 V** | **U9 (LM2576) pin 4, FEEDBACK**: on the fixed 3.3 V regulator it is tied to the regulated output. Or the **+** solder point of the 2200 µF output capacitor, or any NS7520 VCC pin: 26, 36, 52, 64, 78, 86, 104, 118, 130, 143, 156, 182, 186, 208 |
+| **GND** | **U9 pin 3** (and its tab), the **−** solder point of the output capacitor, or any NS7520 GND pin: 1, 27, 37, 53, 65, 79, 87, 105, 119, 131, 144, 157, 183, 188 |
+
+!!! danger "U9 pin 2 is not 3.3 V"
+    LM2576 pin 2 (OUTPUT) is the regulator's **switching** output, which
+    drives the inductor L14. It is a square wave swinging up to the ~48 V
+    input; a meter may show an average near 3.3 V, but it is not a supply.
+    Never connect a JTAG adapter's VTref there. Pin 1 (VIN) carries the
+    full PoE input voltage.
 
 !!! danger "Board GND is not chassis ground"
     The electronics ground is isolated from the chassis (PoE isolation). Take
     GND from the board, never from the case or a connector shell.
 
-The capacitor legs are the easiest points to clip a meter to or solder a
-wire to. A healthy board reads a steady 3.3 V there (a J-Link reports about
+The output capacitor's solder points (bottom-right corner, see the photo) and
+U9's pins are the easiest places to clip a meter to or solder a wire to. A healthy board reads a steady 3.3 V there (a J-Link reports about
 3.4–3.6 V as VTarget). A reading near 1 V that wanders means the supply is
 failing: see [Capacitor Replacement](capacitor-replacement.md).
 
@@ -87,11 +102,19 @@ failing: see [Capacitor Replacement](capacitor-replacement.md).
 
 | Part | Role |
 |---|---|
-| Two 4-pin diode bridges (marked "2DC") | Rectify the PoE input |
-| C1, 100 µF / 100 V electrolytic | Input capacitor (~48 V) |
-| LM2576-HVS-3.3 | Switching regulator, PoE ~48 V straight to 3.3 V |
-| Wound inductor next to the LM2576 | Output inductor |
-| C2, 2200 µF / 25 V electrolytic | Output capacitor (3.3 V) |
+| D7, D8 (4-pin diode bridges, marked "2DC") | Rectify the PoE input |
+| Input capacitor, 100 µF / 100 V electrolytic (back of board) | Input filter (~48 V); solder points just below U9 |
+| U9, LM2576HVS-3.3 | Switching regulator, PoE ~48 V straight to 3.3 V |
+| L14 | Output inductor |
+| Output capacitor, 2200 µF / 25 V electrolytic (back of board) | Output filter (3.3 V); solder points in the bottom-right corner |
+
+LM2576 pinout (TO-263, pins numbered 1–5 left to right on the silkscreen):
+1 VIN, 2 OUTPUT (switch node), 3 GND (and tab), 4 FEEDBACK, 5 ON/OFF.
+
+!!! note "Designators"
+    The silkscreen labels C1 and C2 on the component side are small tantalum
+    capacitors, not the two electrolytics. The electrolytics' own
+    designators (on the back) have not been recorded yet.
 
 The two electrolytics age badly; on 2004 boards they can fail without any
 visible sign. See [Capacitor Replacement](capacitor-replacement.md).
@@ -100,5 +123,6 @@ visible sign. See [Capacitor Replacement](capacitor-replacement.md).
 
 | Part | Details |
 |---|---|
-| Intel TE28F320C3-B | 4 MB, 16-bit, bottom-boot CFI flash. For the partition map, see [Flash Filesystem](../reference/flash-filesystem.md). |
-| 4 × Samsung SDRAM | 16 MB total |
+| U5: Intel TE28F320C3-B | 4 MB, 16-bit, bottom-boot CFI flash (under the sticker). For the partition map, see [Flash Filesystem](../reference/flash-filesystem.md). |
+| U7, U15: Samsung K4S641632H SDRAM | 2 × 64 Mbit = 16 MB |
+| "V2.6.11" sticker on U5 | The factory firmware version, not a board revision |

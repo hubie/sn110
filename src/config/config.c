@@ -4,7 +4,7 @@
  * Reads and writes the 220node.cfg configuration in Strand format:
  *   nodeaddr = 192.168.0.71
  *   hostname = SN110
- *   macaddr = 00:E0:01:00:EC:FD
+ *   macaddr = 00:E0:01:12:34:56
  *
  * We extend the format with keys for protocol settings (protocol,
  * sacn_universe_0, etc.). These are ignored by the original nodecfg

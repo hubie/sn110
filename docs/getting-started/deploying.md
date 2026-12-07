@@ -83,7 +83,7 @@ This is the same mechanism Strand used for official firmware updates.
 ## Automated Install (Recommended)
 
 ```bash
-./tools/install.sh 192.168.2.231
+./tools/install.sh 192.168.1.50
 ```
 
 The script:
@@ -118,7 +118,7 @@ After reboot, the open firmware runs permanently — survives power cycles.
 To restore the original Strand firmware:
 
 ```bash
-./tools/restore.sh 192.168.2.231
+./tools/restore.sh 192.168.1.50
 ```
 
 This flashes the original `.chk` image (`dump/official-firmware/sn110-2_10_5.chk`,
@@ -133,13 +133,13 @@ flash. Files in `/tmp/` are lost on reboot — this is the safe way to test.
 ### Step 1: Upload via FTP
 
 ```bash
-curl -s -T build/sn110dmx.bflt ftp://192.168.2.231/tmp/sn110dmx
+curl -s -T build/sn110dmx.bflt ftp://192.168.1.50/tmp/sn110dmx
 ```
 
 ### Step 2: Run via Telnet
 
 ```bash
-telnet 192.168.2.231
+telnet 192.168.1.50
 ```
 
 Once connected:
@@ -204,7 +204,7 @@ python3 tools/make_chk.py --verify-only --base build/sn110-custom.chk
 python3 tools/make_chk.py --info --base build/sn110-custom.chk
 
 # Refuse (exit 1) if the image's kernel is older than the device's
-python3 tools/make_chk.py --check-device 192.168.2.231 --base build/sn110-custom.chk
+python3 tools/make_chk.py --check-device 192.168.1.50 --base build/sn110-custom.chk
 ```
 
 ## How the Install Mechanism Works
@@ -234,7 +234,7 @@ The firmware includes a web-based configuration interface. After the daemon star
 navigate to:
 
 ```
-http://192.168.2.231/
+http://192.168.1.50/
 ```
 
 The web UI allows configuring:

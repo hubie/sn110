@@ -208,7 +208,7 @@ dd if=sn110-2_10_5.chk of=image.bin bs=4096 skip=1
 **To flash via the built-in update mechanism** (requires a working device):
 
 ```bash
-curl -s -T sn110-2_10_5.chk ftp://192.168.2.231/tmp/sn110.chk
+curl -s -T sn110-2_10_5.chk ftp://192.168.1.50/tmp/sn110.chk
 # Telnet in and run:
 /bin/sh /usr/bin/flashsw.sh
 ```

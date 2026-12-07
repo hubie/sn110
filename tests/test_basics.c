@@ -574,16 +574,16 @@ static void test_config_mac_parse(void) {
 
     f = fopen(path, "w");
     assert(f != NULL);
-    fprintf(f, "macaddr = 00:E0:01:00:EC:FD\n");
+    fprintf(f, "macaddr = 00:E0:01:12:34:56\n");
     fclose(f);
 
     assert(config_load(path, &config) == 0);
     assert(config.mac[0] == 0x00);
     assert(config.mac[1] == 0xE0);
     assert(config.mac[2] == 0x01);
-    assert(config.mac[3] == 0x00);
-    assert(config.mac[4] == 0xEC);
-    assert(config.mac[5] == 0xFD);
+    assert(config.mac[3] == 0x12);
+    assert(config.mac[4] == 0x34);
+    assert(config.mac[5] == 0x56);
 
     remove(path);
 }
@@ -678,7 +678,7 @@ static void test_config_strand_format_load(void) {
     assert(f != NULL);
     fprintf(f, "nodeaddr = 192.168.0.71\n");
     fprintf(f, "hostname = SN110-A\n");
-    fprintf(f, "macaddr = 00:E0:01:00:EC:FD\n");
+    fprintf(f, "macaddr = 00:E0:01:12:34:56\n");
     fprintf(f, "netmask = 255.255.255.0\n");
     fprintf(f, "gateway = 192.168.0.1\n");
     fprintf(f, "protocol = sacn\n");
@@ -696,7 +696,7 @@ static void test_config_strand_format_load(void) {
     assert(strcmp(config.hostname, "SN110-A") == 0);
     assert(config.mac[0] == 0x00);
     assert(config.mac[1] == 0xE0);
-    assert(config.mac[5] == 0xFD);
+    assert(config.mac[5] == 0x56);
     assert(config.netmask == ((255u << 24) | (255u << 16) | (255u << 8) | 0u));
     assert(config.gateway == ((192u << 24) | (168u << 16) | (0u << 8) | 1u));
     assert(config.active_protocol == PROTO_SACN);

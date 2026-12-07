@@ -11,11 +11,11 @@ from the flash config sector into the RAM filesystem, then `nodecfg process`
 to generate `/etc/ifup-eth0`. A typical file (as saved by the web UI):
 
 ```ini
-nodeaddr = 192.168.2.231
+nodeaddr = 192.168.1.50
 hostname = SN110
-macaddr = 00:E0:01:00:EC:FD
+macaddr = 00:E0:01:12:34:56
 netmask = 255.255.255.0
-gateway = 192.168.2.1
+gateway = 192.168.1.1
 protocol = sacn
 dmx_holdtime = 15
 sacn_universe_0 = 1

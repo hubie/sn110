@@ -10,7 +10,7 @@ focus: What the SN110 LCD screen should display at runtime
 
 - **Device:** Strand SN110, ARM7TDMI, uClinux 2.0.38, **4-line × 16-character** character LCD at `/dev/lcd0`
 - **Display confirmed:** Photo of original Strand boot screen shows 4 lines: brand/version (lines 1-2), blank (line 3), MAC address (line 4)
-- **Original boot screen:** `Strand  Lighting` / `v2.10.7` / *(blank)* / `00E001:  00:EC:FD`
+- **Original boot screen:** `Strand  Lighting` / `v2.10.7` / *(blank)* / `00E001:  12:34:56`
 - **Interface:** Kernel driver at `/dev/lcd0` supports `write()` (64-byte circular buffer) and `ioctl _IOW('l', 7, 48)` for cursor-positioned partial writes. See `docs/lcd-partial-write.md` for full ioctl command table.
 - **Config fields wired:** `lcd_contrast` (0-255), `lcd_backlight` (off/on/auto), `dmx_slot_monitor[2]`
 - **Daemon knows at runtime:** active protocol, universe per port, port mode (TX/RX), IP address, DHCP/static, packet receive rate, DMX channel values (all 512), source IP, hold state + elapsed time, uptime
@@ -54,7 +54,7 @@ focus: What the SN110 LCD screen should display at runtime
 ---
 
 ### 3. Network Identity Screen *(baseline/idle screen)*
-**Description:** When both ports are IDLE (no sources seen since boot), shows: Line 1 = hostname + IP (`SN110 192.168.2.231`), Line 2 = protocol + universe routing (`sACN U1→P0 U2→P1`). Also shown for a few seconds on startup before switching to the health screen.
+**Description:** When both ports are IDLE (no sources seen since boot), shows: Line 1 = hostname + IP (`SN110 192.168.1.50`), Line 2 = protocol + universe routing (`sACN U1→P0 U2→P1`). Also shown for a few seconds on startup before switching to the health screen.
 
 **Rationale:** The first question a tech asks when plugging in a node is "what's the IP?" The second is "what universe is it on?" This screen answers both without any tool, exactly when you need it — before sources attach and when idling.
 
