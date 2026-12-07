@@ -37,6 +37,11 @@ offsets. The `.chk` file is written in its entirety to the block device:
 checksum header and all. Each image partition is `0x1E0000` bytes, so a
 `.chk` must not be larger than that.
 
+The installation guide calls blk5 the **main bank** and blk3 the **backup
+bank**. This project's tools only ever write blk5. They never write blk3,
+because blk3 also holds the bootloader: a failed write there leaves a node
+that only JTAG can recover.
+
 The Minix root filesystem is a RAM disk. The kernel decompresses it from the
 image at boot (`RAMDISK: Compressed image found at block 536`).
 

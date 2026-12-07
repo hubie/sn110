@@ -53,16 +53,21 @@ or QLC+. If you use it with something else, please tell us how it went.
    capacitors in the power supply have aged. The
    [capacitor guide](docs/hardware/capacitor-replacement.md) shows which
    ones to replace.
-2. **Get a base image from your unit.** The firmware is built on top of
-   Strand's own kernel, which this project does not distribute. At present
-   you extract it from a flash dump made with a J-Link over the board's JTAG
-   pads ([how to](docs/recovery/jtag-recovery.md)). We are looking for an
-   easier way.
+2. **Build it** (needs Docker):
+
+   ```bash
+   make docker-bflt docker-cgi-bflt docker-flashread-bflt
+   ```
+
 3. **Install over the network**, then open `http://<node-ip>/` to set it up:
 
    ```bash
    ./tools/install.sh <node-ip>
    ```
+
+   No soldering and no special cables. The firmware is built on Strand's
+   own kernel, which this project does not distribute, so the installer
+   reads it from your unit over the network first.
 
 The [installation guide](docs/getting-started/deploying.md) has the details.
 

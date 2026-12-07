@@ -242,6 +242,7 @@ def read_inode(fs, sb, inum):
     return {
         'mode': struct.unpack('<H', ino[0:2])[0],
         'size': struct.unpack('<I', ino[4:8])[0],
+        'mtime': struct.unpack('<I', ino[8:12])[0],
         'zones': [struct.unpack('<H', ino[14 + i * 2:16 + i * 2])[0] for i in range(9)],
         'offset': off,
     }
@@ -429,8 +430,13 @@ def add_dirent(fs, sb, dir_inum, name, inum):
     struct.pack_into('<I', fs, d['offset'] + 4, size + 32)
 
 
-def put_file(fs, sb, path, data, mode=0o755, mtime=0):
-    """Create or replace a regular file at an absolute path. Returns 'replaced' or 'created'."""
+def put_file(fs, sb, path, data, mode=0o755, mtime=None):
+    """Create or replace a regular file at an absolute path. Returns 'replaced' or 'created'.
+
+    mtime=None keeps the replaced file's time, or for a new file uses its
+    directory's time. The image then depends only on the base and the file
+    contents, so the same inputs always build a byte-identical image.
+    """
     parent_path, name = path.rstrip('/').rsplit('/', 1)
     parent = lookup(fs, sb, parent_path or '/')
     if parent is None:
@@ -438,6 +444,8 @@ def put_file(fs, sb, path, data, mode=0o755, mtime=0):
         sys.exit(1)
     inum = lookup(fs, sb, path)
     action = 'replaced'
+    if mtime is None:
+        mtime = read_inode(fs, sb, inum if inum is not None else parent)['mtime']
     if inum is None:
         action = 'created'
         inum = alloc_inode(fs, sb)
@@ -685,7 +693,7 @@ def main():
             data = f.read()
         old = lookup(fs_bytes, sb, dest)
         old_size = read_inode(fs_bytes, sb, old)['size'] if old else None
-        action = put_file(fs_bytes, sb, dest, data, mode, int(os.path.getmtime(src)))
+        action = put_file(fs_bytes, sb, dest, data, mode)
         change = f"{old_size} → {len(data)}" if old_size is not None else f"{len(data)}"
         print(f"  {action:8s} {dest} ({change} bytes, {mode:o}) ← {src}")
 

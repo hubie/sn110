@@ -87,7 +87,7 @@ FUZZ_CC := $(shell \
         echo clang; \
     fi)
 
-.PHONY: all clean test test-asan arm-test oabi-daemon bflt oabi-cgi cgi-bflt oabi-probe probe-bflt oabi-lcd-probe lcd-probe-bflt oabi-lcd-partial lcd-partial-bflt oabi-lcd-verify lcd-verify-bflt oabi-netsetup netsetup-bflt docker-build docker-test docker-shell docker-bflt docker-cgi-bflt docker-probe-bflt docker-lcd-probe-bflt docker-lcd-partial-bflt docker-lcd-verify-bflt docker-netsetup-bflt deploy-web fuzz-config fuzz-cgi help
+.PHONY: test-tools flashread-bflt docker-flashread-bflt all clean test test-asan arm-test oabi-daemon bflt oabi-cgi cgi-bflt oabi-probe probe-bflt oabi-lcd-probe lcd-probe-bflt oabi-lcd-partial lcd-partial-bflt oabi-lcd-verify lcd-verify-bflt oabi-netsetup netsetup-bflt docker-build docker-test docker-shell docker-bflt docker-cgi-bflt docker-probe-bflt docker-lcd-probe-bflt docker-lcd-partial-bflt docker-lcd-verify-bflt docker-netsetup-bflt deploy-web fuzz-config fuzz-cgi help
 
 all: $(TARGET_BFLT)
 	@echo "Built $(TARGET_BFLT) ($$(wc -c < $(TARGET_BFLT)) bytes)"
@@ -125,6 +125,9 @@ $(TARGET_BFLT): $(OBJS)
 
 test: build/test_runner
 	./build/test_runner
+
+test-tools:
+	python3 -m unittest discover -s tests -p 'test_*.py'
 
 build/test_runner: $(TEST_SRCS) | build
 	$(HOST_CC) $(HOST_CFLAGS) -o $@ $(TEST_SRCS) $(HOST_LDFLAGS)
@@ -235,6 +238,25 @@ build/cgi_config.bflt: build/cgi_config_reloc.elf tools/elf2bflt.py
 	python3 tools/elf2bflt.py $< $@
 	@SIZE=$$(wc -c < $@); \
 	echo "CGI bFLT size: $$SIZE bytes"
+
+# flashread — read-only CGI that streams a firmware bank (install without JTAG)
+FLASHREAD_SRCS = src/oabi/crt0.S src/oabi/syscalls.S src/oabi/minilib.c src/flashread/flashread.c
+
+build/flashread_reloc.elf: $(FLASHREAD_SRCS) src/oabi/flat.ld | build
+	$(ARM_CC) $(OABI_CFLAGS) \
+		-T src/oabi/flat.ld \
+		-Wl,--emit-relocs,--build-id=none \
+		-o $@ $(FLASHREAD_SRCS) $(LIBGCC)
+
+flashread-bflt: build/flashread.bflt
+
+build/flashread.bflt: build/flashread_reloc.elf tools/elf2bflt.py
+	python3 tools/elf2bflt.py $< $@
+	@SIZE=$$(wc -c < $@); \
+	echo "flashread bFLT size: $$SIZE bytes"
+
+docker-flashread-bflt: docker-build
+	$(DOCKER_RUN) make flashread-bflt
 
 # RCGT probe — on-device UART register experiment tool
 PROBE_SRCS = src/oabi/crt0.S src/oabi/syscalls.S src/oabi/minilib.c tests/rcgt_probe.c

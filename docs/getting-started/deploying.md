@@ -14,34 +14,84 @@ available. There are two deployment methods: permanent flash install
 - SN110 powered on and connected to your network
 - Device IP address known (check the LCD display, or scan with `nmap`)
 - Python 3 and `curl` installed on your workstation
-- Firmware binary built (`make docker-bflt` produces `build/sn110dmx.bflt`)
-- Base firmware image downloaded (see below)
+- Firmware built: `make docker-bflt docker-cgi-bflt docker-flashread-bflt`
+  (produces `build/sn110dmx.bflt`, `build/cgi_config.bflt` and
+  `build/flashread.bflt`)
 
-### Obtaining the Base Firmware Image
+### The Two Firmware Banks
 
-The install process builds a custom flash image using the official Strand
-firmware as a base (for the kernel and system utilities). This file is not
-distributed with the project.
+The node keeps two copies of its firmware in flash. These docs call them:
+
+| Name | What it holds | Written by |
+|------|---------------|------------|
+| **Main bank** | The firmware the node boots | `install.sh` and `restore.sh` (and Strand's own updates) |
+| **Backup bank** | A spare copy, normally the firmware the unit left the factory with | Nothing in this project. The tools only read it. |
+
+The reference pages use the device names: the main bank is `/dev/blk5` and
+the backup bank is `/dev/blk3` (see [Flash Filesystem](../reference/flash-filesystem.md)).
+
+### The Base Firmware Image
+
+The new firmware is built on Strand's own kernel and system files. This
+project does not distribute them, so **`install.sh` reads them from your
+node** first. No JTAG dump and no soldering are needed. This step only
+reads; nothing on the node changes:
+
+1. The installer reads the node's MAC address and running kernel.
+2. It copies `flashread`, a small read-only helper, into the node's RAM,
+   downloads both banks over HTTP (about 3 s each), and removes the helper.
+3. It saves a copy of every clean Strand image it finds on your computer,
+   in `~/.sn110/bases/<mac>/` (one folder per node; set `SN110_HOME` to
+   use another place). Copies are named by their content and never
+   overwritten.
+4. It chooses the Strand image to build on:
+    - If the main bank holds Strand firmware, it uses that. It is what the
+      node runs now.
+    - If the main bank already holds SN110 Open Firmware (a reinstall or an
+      upgrade), it uses a saved copy or the backup bank, but only one with
+      the **same kernel the node runs now**. That is the Strand firmware the
+      current install was built on.
+    - If nothing matches, it stops and tells you why. It never builds on an
+      older kernel than the node runs.
+
+Every image is checked (checksum, kernel, version) before it is used. A
+damaged read is never used.
+
+!!! tip "Keep `~/.sn110`"
+    The saved copies are what make a reinstall reliable. Suppose a unit got a
+    Strand update after it left the factory: then the backup bank holds an
+    older version than the main bank did. After the first install, only the
+    saved copy still has the newer Strand firmware.
+
+To use a Strand image file you already have, set `BASE_CHK` (`ORIGINAL_CHK`
+for `restore.sh`). The node is then not read:
+
+```bash
+BASE_CHK=dump/official-firmware/sn110-2_10_5.chk ./tools/install.sh <node-ip>
+```
+
+You can also read the node on its own, for example to keep a copy:
+
+```bash
+python3 tools/fetch_device_base.py <node-ip> --output my-sn110-base.chk
+```
+
+Why a helper program: the node's FTP server refuses device files ("not a
+plain file"), and its RAM filesystem has only about 430 KB free, too little
+for a copy of a 1.9 MB bank. The helper reads the memory-mapped flash
+directly, not through `/dev/blk3` and `/dev/blk5`: on this kernel, reading
+the block devices keeps both banks (about 3.9 MB) in the node's 14 MB of
+RAM, and the node then runs short of memory.
 
 !!! danger "The base must match the firmware your board runs"
     The base image's kernel must be **at least as new as the kernel on the
-    device**. Check with `telnet <ip>` then `cat /proc/version`. An older
-    kernel may not support the board, and the bootloader starts any image
-    with a valid checksum. `install.sh` and `restore.sh` check this before
-    flashing and refuse an older kernel.
+    node**. An older kernel may not support the board, and the bootloader
+    starts any image with a valid checksum. `install.sh` and `restore.sh`
+    check this before flashing and refuse an older kernel.
 
-The default base is **v2.10.5**, at
-`dump/official-firmware/sn110-2_10_5.chk`. It is extracted from the backup
-bank (blk3) of a JTAG flash dump:
-
-```bash
-python3 tools/extract_chk.py <flash_dump.bin>   # writes sn110-2_10_5-blk3.chk
-mv dump/official-firmware/sn110-2_10_5-blk3.chk dump/official-firmware/sn110-2_10_5.chk
-```
-
-`./tools/fetch_base_image.sh` downloads the public **v2.6.11** image from
-the Wayback Machine. Use it only for reference, or for a board that itself
-runs v2.6.11.
+A JTAG flash dump still works as a source (`python3 tools/extract_chk.py
+<flash_dump.bin>`), and is the way in when a node does not boot at all;
+see [JTAG Recovery](../recovery/jtag-recovery.md).
 
 ## How Flash Install Works
 
@@ -88,21 +138,42 @@ This is the same mechanism Strand used for official firmware updates.
 
 The script:
 
-1. Builds a custom `.chk` image with your firmware
-2. Downloads the original `lxnetdmx` as a local backup (first time only)
-3. Frees space on the device's RAM filesystem (deletes large binaries)
-4. Uploads the `.chk` image to the device (~1.8 MB, takes a few seconds)
-5. Verifies the upload byte-for-byte
-6. Triggers the flash update via the `/etc/rc` install mechanism
-7. The device erases, writes, verifies flash, then reboots (~30-60 seconds)
+1. Reads the Strand base image from the node (see above). This only reads.
+2. Builds the new image and checks it, including its kernel against the
+   node's.
+3. If the main bank already holds exactly this image, it says so and stops.
+   Running the script again is safe.
+4. Shows what it will do and asks you to type `yes`:
 
-After reboot, the open firmware runs permanently — survives power cycles.
+    ```text
+      This will:
+        • write SN110 Open Firmware v0.3.0 to the node's
+          MAIN bank (the firmware it boots)
+          replacing: Strand firmware v2.10.5
+          built on:  Strand v2.10.5 from the main bank
+        • leave the BACKUP bank unchanged (Strand firmware v2.10.5)
+        • leave the node's settings unchanged
+        • reboot the node (about a minute; do not switch it off)
+      Type "yes" to continue:
+    ```
 
-!!! danger "Do not power off during flashing"
-    The flash update erases and rewrites the main firmware partition (blk5).
-    If power is lost mid-write, blk5's checksum fails and the bootloader
-    falls back to the backup partition (blk3). If that does not boot either,
-    see [JTAG Recovery](../recovery/jtag-recovery.md).
+5. Uploads the image (about 1.8 MB), checks the upload byte for byte, and
+   starts Strand's own update procedure. The node erases, writes and checks
+   the main bank, then reboots (about 30 to 60 seconds).
+
+After the reboot, the open firmware runs permanently.
+
+| Option | Effect |
+|--------|--------|
+| `DRY_RUN=1` | Do steps 1 to 4 and show the plan, but do not flash |
+| `YES=1` | Do not ask before flashing (for scripts). Without a terminal and without `YES=1`, nothing is flashed. |
+| `BASE_CHK=<file>` | Build on this Strand image instead of reading the node |
+
+!!! danger "Do not switch off the node while it flashes"
+    The update erases and rewrites the main bank. If power is lost
+    mid-write, the main bank's checksum fails and the bootloader falls back
+    to the backup bank. If that does not boot either, see
+    [JTAG Recovery](../recovery/jtag-recovery.md).
 
 ### Verifying
 
@@ -113,17 +184,18 @@ After reboot, the open firmware runs permanently — survives power cycles.
   136 KB (Strand's is about 3 MB), and no `/usr/bin/sn110lcd`
 - The web UI's Firmware page shows the version, build date and kernel
 
-### Rollback
-
-To restore the original Strand firmware:
+### Going Back to Strand's Firmware
 
 ```bash
 ./tools/restore.sh 192.168.1.50
 ```
 
-This flashes the original `.chk` image (`dump/official-firmware/sn110-2_10_5.chk`,
-override with `ORIGINAL_CHK=...`) using the same erase/write/verify/reboot
-sequence, after the same kernel-version check as `install.sh`.
+This writes the Strand firmware the current install was built on back to the
+main bank (from the saved copy or the backup bank, chosen as described in
+[The Base Firmware Image](#the-base-firmware-image)). It shows the plan and
+asks before flashing, like `install.sh`, and does the same kernel check. If
+the main bank already holds Strand firmware, it says so and changes nothing.
+`ORIGINAL_CHK=<file>` uses a Strand image file you have instead.
 
 ## Manual Deployment (Testing)
 

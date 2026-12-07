@@ -46,6 +46,7 @@ All tests run deterministically with no network or hardware access.
 | `make docker-bflt` | Build the main firmware binary |
 | `make docker-test` | Run the test suite under QEMU |
 | `make docker-cgi-bflt` | Build the web configuration CGI binary |
+| `make docker-flashread-bflt` | Build `flashread`, the read-only CGI the installer uses to read the base image from the node |
 | `make docker-shell` | Drop into the build container for debugging |
 | `make clean` | Remove all build artifacts |
 
