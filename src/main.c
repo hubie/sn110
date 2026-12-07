@@ -869,10 +869,16 @@ int main(int argc, char *argv[])
 
                 /* Also write to /tmp/dbg.txt for easy retrieval */
                 dlen = snprintf(dbg, sizeof(dbg),
+                    "my_ip=%u.%u.%u.%u cfg_ip=%u.%u.%u.%u mac=%02x:%02x:%02x:%02x:%02x:%02x\n"
                     "artnet_rx=%d artnet_tx=%d artnet_replies=%d\n"
                     "sacn_rx=%d dmx_tx=%d sacn_tx=%d rd=%d\n"
                     "out0=%d,%d,%d len=%d out1=%d,%d,%d len=%d\n"
                     "in0=%d,%d,%d len=%d in1=%d,%d,%d len=%d\n",
+                    (unsigned)(g_my_ip >> 24), (unsigned)(g_my_ip >> 16) & 0xFF,
+                    (unsigned)(g_my_ip >> 8) & 0xFF, (unsigned)g_my_ip & 0xFF,
+                    (unsigned)(g_config.ip_addr >> 24), (unsigned)(g_config.ip_addr >> 16) & 0xFF,
+                    (unsigned)(g_config.ip_addr >> 8) & 0xFF, (unsigned)g_config.ip_addr & 0xFF,
+                    g_my_mac[0], g_my_mac[1], g_my_mac[2], g_my_mac[3], g_my_mac[4], g_my_mac[5],
                     (int)g_artnet_rx_count, (int)g_artnet_tx_count,
                     (int)g_artnet_poll_reply_count,
                     (int)g_sacn_rx_count, (int)g_dmx_tx_count,
