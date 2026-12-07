@@ -24,6 +24,7 @@
 #include <string.h>
 #include <unistd.h>
 #include <fcntl.h>
+#include <signal.h>
 #include <sys/socket.h>
 #include <sys/ioctl.h>
 
@@ -260,15 +261,17 @@ static void emit_html_form(const node_config_t *cfg)
     printf("<div class=\"row\"><label>Contrast</label>"
            "<input type=\"number\" name=\"lcd_contrast\" value=\"%d\" min=\"0\" max=\"63\"></div>\n",
            cfg->lcd_contrast);
+    printf("<p class=\"note\">0 to 63 (default 32). Try a few values to find "
+           "the most readable one for your unit.</p>\n");
 
+    /* "Auto" is not implemented by the LCD driver (it behaves as On), so
+     * only Off/On are offered; a stored "auto" is shown as On. */
     printf("<div class=\"row\"><label>Backlight</label><div class=\"radio-group\">"
            "<label><input type=\"radio\" name=\"lcd_backlight\" value=\"off\"%s> Off</label>"
            "<label><input type=\"radio\" name=\"lcd_backlight\" value=\"on\"%s> On</label>"
-           "<label><input type=\"radio\" name=\"lcd_backlight\" value=\"auto\"%s> Auto</label>"
            "</div></div>\n",
            cfg->lcd_backlight == LCD_BACKLIGHT_OFF ? " checked" : "",
-           cfg->lcd_backlight == LCD_BACKLIGHT_ON ? " checked" : "",
-           cfg->lcd_backlight == LCD_BACKLIGHT_AUTO ? " checked" : "");
+           cfg->lcd_backlight != LCD_BACKLIGHT_OFF ? " checked" : "");
 
     printf("</fieldset>\n");
 
@@ -301,116 +304,123 @@ static void emit_html_form(const node_config_t *cfg)
 
 /* ── Firmware management page ─────────────────────────────────────── */
 
+/* Read "#257 Wed Nov 24 16:34:37 GMT 2004" out of /proc/version */
+static void read_kernel_build(char *out, int outsize)
+{
+    char buf[256];
+    int fd = open("/proc/version", O_RDONLY, 0);
+    int n = 0;
+    char *p, *end;
+
+    out[0] = '\0';
+    if (fd >= 0) {
+        n = read(fd, buf, sizeof(buf) - 1);
+        close(fd);
+    }
+    if (n <= 0)
+        return;
+    buf[n] = '\0';
+    p = strchr(buf, '#');
+    if (!p)
+        return;
+    end = strchr(p, '\n');
+    if (end)
+        *end = '\0';
+    strncpy(out, p, outsize - 1);
+    out[outsize - 1] = '\0';
+}
+
 static void emit_fw_page(const node_config_t *cfg)
 {
+    char kernel[96];
+    char ip[16];
+
+    read_kernel_build(kernel, sizeof(kernel));
+    if (cfg->ip_addr)
+        snprintf(ip, sizeof(ip), "%u.%u.%u.%u",
+                 IP_A(cfg->ip_addr), IP_B(cfg->ip_addr),
+                 IP_C(cfg->ip_addr), IP_D(cfg->ip_addr));
+    else
+        strncpy(ip, "NODE_IP", sizeof(ip));
+
     emit_header(cfg, "Firmware");
     emit_nav("firmware");
 
-    printf("<form method=\"POST\" action=\"/cgi-bin/fwpost.cgi\" "
-           "style=\"max-width:560px;margin:20px auto;padding:0 16px\">\n");
+    printf("<div style=\"max-width:560px;margin:20px auto;padding:0 16px\">\n");
 
-    /* Firmware info */
     printf("<fieldset><legend>Firmware</legend>\n");
     printf("<div class=\"row\"><label>Version</label>"
            "<span style=\"flex:1\">sn110dmx v" FW_VERSION "</span></div>\n");
     printf("<div class=\"row\"><label>Build date</label>"
            "<span style=\"flex:1\">" FW_BUILD_DATE "</span></div>\n");
+    printf("<div class=\"row\"><label>Kernel</label><span style=\"flex:1\">");
+    html_escape(kernel[0] ? kernel : "unknown");
+    printf("</span></div>\n");
     printf("</fieldset>\n");
 
-    /* Install */
-    printf("<fieldset><legend>Install</legend>\n");
-    printf("<p style=\"padding:4px 0 8px;font-size:0.9em;color:#b0b0c0\">"
-           "Upload a new firmware binary to <code>/tmp/sn110dmx</code> via FTP, "
-           "then click Install.</p>\n");
-    printf("<input type=\"submit\" name=\"action\" value=\"Install Firmware\">\n");
-    printf("</fieldset>\n");
-
-    printf("</form>\n");
-
-    /* Updates link */
-    printf("<div style=\"max-width:560px;margin:0 auto;padding:0 16px 24px;"
-           "text-align:center\">\n");
-    printf("<a href=\"https://github.com/hubie/sn110/releases\" "
-           "target=\"_blank\">Check for updates</a>\n");
-    printf("</div>\n");
-
-    printf("</body></html>\n");
-}
-
-static void emit_fw_confirm(const node_config_t *cfg)
-{
-    emit_header(cfg, "Confirm Install");
-    emit_nav("firmware");
-
-    printf("<form method=\"POST\" action=\"/cgi-bin/fwpost.cgi\" "
-           "style=\"max-width:560px;margin:20px auto;padding:0 16px\">\n");
-
-    printf("<fieldset><legend>Confirm Install</legend>\n");
-    printf("<p style=\"padding:8px 0;font-size:0.95em\">This will:</p>\n");
+    printf("<fieldset><legend>Installing or updating</legend>\n");
+    printf("<p style=\"padding:4px 0;font-size:0.9em;color:#b0b0c0\">"
+           "Firmware is installed from a computer on the same network, "
+           "using the tools in the sn110 project:</p>\n");
+    printf("<pre style=\"padding:8px;background:#11111a;overflow-x:auto\">"
+           "make docker-bflt docker-cgi-bflt\n"
+           "./tools/install.sh %s</pre>\n", ip);
     printf("<ul style=\"padding:0 0 8px 20px;font-size:0.9em;color:#b0b0c0\">\n");
-    printf("<li>Stop the running daemon</li>\n");
-    printf("<li>Start the firmware uploaded to /tmp/</li>\n");
-    printf("<li>DMX output will be interrupted briefly</li>\n");
+    printf("<li>The installer first checks that the new image's kernel is "
+           "not older than this node's (shown above). An older kernel "
+           "would stop the node from booting.</li>\n");
+    printf("<li>It then uploads the image and the node writes it to flash and "
+           "reboots by itself, in about two minutes.</li>\n");
+    printf("<li><strong>Do not power off the node while it installs.</strong></li>\n");
     printf("</ul>\n");
-    printf("<input type=\"hidden\" name=\"action\" value=\"confirm\">\n");
-    printf("<input type=\"submit\" value=\"Confirm Install\">\n");
+    printf("<p style=\"padding:4px 0;font-size:0.9em;color:#b0b0c0\">"
+           "To go back to the original Strand firmware:</p>\n");
+    printf("<pre style=\"padding:8px;background:#11111a;overflow-x:auto\">"
+           "./tools/restore.sh %s</pre>\n", ip);
     printf("</fieldset>\n");
-    printf("</form>\n");
 
-    printf("<div style=\"max-width:560px;margin:0 auto;padding:0 16px;"
-           "text-align:center\">\n");
-    printf("<a href=\"/cgi-bin/fwget.cgi\">Cancel</a>\n");
+    printf("<p style=\"text-align:center;padding:8px 0 24px\">"
+           "<a href=\"https://github.com/hubie/sn110/releases\" "
+           "target=\"_blank\">Check for updates</a></p>\n");
     printf("</div>\n");
 
     printf("</body></html>\n");
 }
 
-static void emit_fw_triggered(const node_config_t *cfg)
+/* Create an empty flag file for cfgpost.cgi to test with "if exists" */
+static int touch(const char *path)
 {
-    emit_header(cfg, "Installing");
-
-    printf("<meta http-equiv=\"refresh\" content=\"15;url=/cgi-bin/fwget.cgi\">\n");
-
-    printf("<div style=\"max-width:560px;margin:20px auto;padding:0 16px\">\n");
-    printf("<fieldset><legend>Status</legend>\n");
-    printf("<p style=\"padding:16px;font-size:1.1em;text-align:center\">"
-           "Install triggered.</p>\n");
-    printf("<p class=\"note\" style=\"margin-left:0;text-align:center\">"
-           "The device will restart within 10 seconds.<br>"
-           "This page will refresh automatically.</p>\n");
-    printf("</fieldset>\n");
-    printf("</div>\n");
-
-    printf("</body></html>\n");
+    int fd = open(path, O_WRONLY | O_CREAT, 0644);
+    if (fd < 0)
+        return 0;
+    close(fd);
+    return 1;
 }
 
-static void handle_fw_post(const node_config_t *cfg)
+static int network_changed(const node_config_t *a, const node_config_t *b)
 {
-    char *cl_str = getenv("CONTENT_LENGTH");
-    int content_length = cl_str ? atoi(cl_str) : 0;
-    char body[256];
-    int is_confirm = 0;
+    return a->addr_mode != b->addr_mode || a->ip_addr != b->ip_addr ||
+           a->netmask != b->netmask || a->gateway != b->gateway;
+}
 
-    if (content_length > 0 && content_length < (int)sizeof(body) - 1) {
-        int n = read(0, body, content_length);
-        body[n > 0 ? n : 0] = '\0';
-    } else {
-        body[0] = '\0';
-    }
+/* Ask the DMX daemon to exit; /etc/rc restarts it within 10 s, and it
+ * reads the new config at startup. */
+static void restart_daemon(void)
+{
+    char buf[16];
+    int n, pid;
+    int fd = open(DAEMON_PID_PATH, O_RDONLY, 0);
 
-    /* Check if this is the confirmation step */
-    if (strstr(body, "action=confirm"))
-        is_confirm = 1;
-
-    if (is_confirm) {
-        /* Create the install trigger file */
-        int fd = open("/tmp/install.arm", O_WRONLY | O_CREAT, 0644);
-        if (fd >= 0)
-            close(fd);
-        emit_fw_triggered(cfg);
-    } else {
-        emit_fw_confirm(cfg);
-    }
+    if (fd < 0)
+        return;
+    n = read(fd, buf, sizeof(buf) - 1);
+    close(fd);
+    if (n <= 0)
+        return;
+    buf[n] = '\0';
+    pid = atoi(buf);
+    if (pid > 1)
+        kill(pid, SIGTERM);
 }
 
 /* ── Main entry point ────────────────────────────────────────────── */
@@ -436,10 +446,7 @@ int main(int argc, char **argv)
         read_iface_mac(cfg.mac);
 
     if (fw_mode) {
-        if (strcmp(method, "POST") == 0)
-            handle_fw_post(&cfg);
-        else
-            emit_fw_page(&cfg);
+        emit_fw_page(&cfg);
         return 0;
     }
 
@@ -448,6 +455,9 @@ int main(int argc, char **argv)
         char *cl_str = getenv("CONTENT_LENGTH");
         int content_length = cl_str ? atoi(cl_str) : 0;
         char body[2048];
+        int flash_ok = 0;
+        int net_changed = 0;
+        node_config_t old;
 
         if (content_length > 0 && content_length < (int)sizeof(body) - 1) {
             int n = read(0, body, content_length);
@@ -456,21 +466,47 @@ int main(int argc, char **argv)
             body[0] = '\0';
         }
 
+        old = cfg;
         parse_formdata(body, &cfg);
-        config_save(CONFIG_FILE_PATH, &cfg);
-        config_save_strand(STRAND_CONFIG_PATH, &cfg);
+        /* cfgpost.cgi runs 'nodecfg put' only if this flag exists:
+         * the device shell cannot check the save result or file size. */
+        unlink(CONFIG_FLASH_OK_PATH);
+        if (config_save(CONFIG_FILE_PATH, &cfg) == 0 &&
+            config_fits_flash(CONFIG_FILE_PATH))
+            flash_ok = touch(CONFIG_FLASH_OK_PATH);
         config_generate_ifup(IFUP_FILE_PATH, &cfg);
+        /* Restarting eth0 interrupts everything on the node, so cfgpost.cgi
+         * only does it when the network settings actually changed. */
+        unlink(CONFIG_NET_CHANGED_PATH);
+        net_changed = network_changed(&old, &cfg);
+        if (net_changed)
+            touch(CONFIG_NET_CHANGED_PATH);
 
         emit_header(&cfg, "Saved");
         printf("<meta http-equiv=\"refresh\" content=\"3;url=/cgi-bin/cfgget.cgi\">\n");
         printf("<form style=\"text-align:center;padding-top:40px\">\n");
         printf("<fieldset><legend>Status</legend>\n");
-        printf("<p style=\"padding:16px;font-size:1.1em\">Configuration saved.</p>\n");
-        printf("<p class=\"note\" style=\"margin-left:0\">Redirecting in 3 seconds...</p>\n");
+        if (flash_ok)
+            printf("<p style=\"padding:16px;font-size:1.1em\">Configuration saved. "
+                   "It takes effect in about 10 seconds.</p>\n");
+        else
+            printf("<p style=\"padding:16px;font-size:1.1em\">Configuration applied, "
+                   "but it could not be saved to flash.<br>"
+                   "It will be lost at the next reboot.</p>\n");
+        if (net_changed)
+            printf("<p class=\"note\" style=\"margin-left:0\">Network settings "
+                   "changed: the node restarts its network now and may be "
+                   "unreachable for up to a minute (longer if it is waiting "
+                   "for DHCP).</p>\n");
+        else
+            printf("<p class=\"note\" style=\"margin-left:0\">Redirecting in 3 seconds...</p>\n");
         printf("</fieldset>\n");
         printf("<p style=\"margin-top:16px\"><a href=\"/cgi-bin/cfgget.cgi\">Back to configuration</a></p>\n");
         printf("</form>\n");
         printf("</body></html>\n");
+
+        /* Apply the new settings: the daemon only reads its config at startup */
+        restart_daemon();
     } else {
         emit_html_form(&cfg);
     }

@@ -44,7 +44,7 @@ make docker-bflt
 make docker-test
 
 # Deploy to a device on the network
-curl -s -T build/sn110dmx.bflt ftp://192.168.2.231/tmp/sn110dmx
+curl -s -T build/sn110dmx.bflt ftp://192.168.1.50/tmp/sn110dmx
 ```
 
 See [Building](getting-started/building.md) for full setup instructions and

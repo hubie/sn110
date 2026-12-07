@@ -7,105 +7,113 @@ Despite being marketed as "ACN Ready," Strand never shipped ACN support. This pr
 provides open-source replacement firmware that adds modern protocol support, turning
 e-waste into functional equipment for theatres, churches, schools, and hobbyists.
 
-## Supported Protocols
+📖 **Documentation:** the [`docs/`](docs/) folder, also built as a site with MkDocs
+(hardware, firmware internals, recovery, reverse-engineering notes).
+
+## Status
+
+The firmware installs to flash, survives reboots and power cycles, and runs as a
+two-port sACN-to-DMX gateway with a web configuration page and a status display.
 
 | Protocol | Status | Description |
 |----------|--------|-------------|
-| **sACN (E1.31)** | 🚧 Planned | Primary target — used by ETC Eos, QLC+, most modern systems |
+| **sACN (E1.31)** | ✅ Working | Primary protocol — ETC Eos, QLC+, most modern systems |
 | **Art-Net** | 🚧 Planned | Widely used alternative, especially for smaller setups |
 | **ShowNet** | 🚧 Planned | Backward compatibility with legacy Strand consoles |
 
+Tested on one unit: board 220-604-0 dated 16/08/2004, factory firmware v2.10.5.
+
 ## Hardware
 
-The SN110 contains:
-- **CPU**: NETsilicon NS7520 (ARM7TDMI core), 14.6 BogoMIPS
-- **RAM**: 14 MB
-- **Flash**: ~3 MB (minix filesystem)
-- **OS**: uClinux (Linux 2.0.38, no MMU)
-- **Network**: 10/100 Ethernet with 802.3af PoE
-- **DMX**: 2 × DMX512 ports (5-pin XLR), configurable as In or Out
-- **LCD**: Integral character display for status
-- **Binary Format**: bFLT v2 (uClinux flat binary)
+| | |
+|---|---|
+| **CPU** | Digi NS7520 (ARM7TDMI, no MMU), 208-QFP |
+| **RAM** | 16 MB SDRAM |
+| **Flash** | 4 MB Intel TE28F320C3-B: two firmware banks + config sector |
+| **OS** | uClinux (Linux 2.0.38), bFLT v2 binaries, Minix root filesystem in RAM |
+| **Network** | 10/100 Ethernet, powered by PoE (~48 V) |
+| **DMX** | 2 × DMX512 (5-pin XLR), each In or Out |
+| **Display** | 96×32 pixel LCD (16×4 characters) |
+| **Debug** | JTAG on five unpopulated pads next to the CPU |
+
+Units from 2004 often fail because the two electrolytic capacitors in the power
+supply age out: see [Capacitor Replacement](docs/hardware/capacitor-replacement.md).
+For JTAG pads and 3.3 V / GND test points, see
+[JTAG & Test Points](docs/hardware/test-points.md).
+
+## Building
+
+Builds run in Docker (an ARM cross-compiler plus a bFLT converter):
+
+```bash
+make docker-bflt docker-cgi-bflt   # daemon + web UI → build/*.bflt
+make test                          # host unit tests
+```
+
+## Installing
+
+> ⚠️ Read [SAFETY.md](SAFETY.md) first.
+
+The installer builds a flash image from a **base firmware image of your own
+unit** and installs it with the device's own Strand installer.
+
+1. **Base image.** Extract it from a JTAG flash dump of a working unit:
+   `python3 tools/extract_chk.py <dump.bin>`, then save it as
+   `dump/official-firmware/sn110-2_10_5.chk`. Strand's firmware is not
+   distributed with this project.
+2. **Install:**
+
+   ```bash
+   ./tools/install.sh <node-ip>
+   ```
+
+   The installer refuses an image whose kernel is older than the one the
+   node is running. The node writes the image to flash, checks it, and
+   reboots by itself in about two minutes. Do not power it off meanwhile.
+3. **Configure** at `http://<node-ip>/`. Settings are saved to flash and
+   take effect within about 10 seconds.
+
+To go back to the Strand firmware: `./tools/restore.sh <node-ip>`.
+
+For quick experiments without touching flash, `make deploy-ram` and
+`python3 tools/deploy_web.py <node-ip>` copy files into the node's RAM
+filesystem (lost on reboot).
+
+## Recovery
+
+- **Telnet and FTP run independently** of the DMX daemon, so a broken daemon
+  can always be replaced.
+- **The bootloader falls back** to the backup firmware bank (blk3) if the main
+  bank's checksum is wrong.
+- **JTAG:** if an image with a valid checksum does not boot, a J-Link can boot
+  a known-good image from RAM (`tools/jtag_ramboot.py`), and the device then
+  reinstalls it itself. See [JTAG Recovery](docs/recovery/jtag-recovery.md).
+- BOOTP/TFTP recovery does **not** work on this hardware.
 
 ## Project Structure
 
 ```
-sn110-firmware/
-├── README.md           # This file
-├── PLAN.md             # Detailed implementation plan
-├── SAFETY.md           # Recovery procedures and brick prevention
-├── LICENSE             # Open-source license
-├── Makefile            # Cross-compilation build system
-├── src/
-│   ├── main.c          # Entry point, thread orchestration
-│   ├── sacn/           # sACN (E1.31) receiver
-│   ├── artnet/         # Art-Net receiver
-│   ├── shownet/        # ShowNet receiver (legacy compatibility)
-│   ├── dmx/            # DMX device driver interface (/dev/dmx0, /dev/dmx1)
-│   ├── config/         # Configuration file parser (220node.cfg compatible)
-│   └── lcd/            # LCD display updates (/dev/lcd0)
-├── tests/              # Off-device tests (Linux host, mock DMX devices)
-├── tools/              # Build, deploy, and recovery scripts
-├── docs/               # Protocol documentation, hardware notes
-└── dump/               # Original firmware backup (for reference/recovery)
+├── src/            Firmware: daemon (sACN, DMX, LCD, config) and web CGI
+├── tests/          Host unit tests and fuzzers
+├── tools/          Build, install, restore, flash-image and JTAG tools
+├── docs/           Documentation site (MkDocs)
+├── notes/          Plans, brainstorms and solution notes
+└── dump/           Your own firmware dumps (git-ignored, never committed)
 ```
-
-## Building
-
-### Prerequisites
-
-- ARM7 cross-compilation toolchain with bFLT support
-- `elf2flt` utility for ELF → bFLT conversion
-
-See [PLAN.md](PLAN.md) for detailed toolchain setup instructions.
-
-### Quick Build
-
-```bash
-make            # Cross-compile for ARM7 → bFLT
-make test       # Run off-device tests on host
-```
-
-## Installation
-
-> ⚠️ **READ [SAFETY.md](SAFETY.md) BEFORE INSTALLING** — contains recovery
-> procedures and brick-prevention checklist.
-
-### Safe Testing (RAM-only, lost on reboot)
-
-```bash
-make deploy-ram IP=192.168.0.71   # Upload to /tmp/ via FTP, run manually
-```
-
-### Persistent Installation (survives reboot)
-
-```bash
-make deploy-flash IP=192.168.0.71 # Uses Strand's built-in flash update mechanism
-```
-
-## Recovery
-
-If something goes wrong, the device has multiple recovery paths:
-1. **Telnet is independent** — always accessible even if the DMX daemon crashes
-2. **FTP is independent** — can always upload new files
-3. **Backup flash slot** — `/dev/blk3` can hold a known-good firmware image
-4. **Boot script watchdog** — automatically restarts crashed daemons
-5. **Original firmware backup** — in `dump/firmware/`, can be re-flashed
-
-See [SAFETY.md](SAFETY.md) for step-by-step recovery procedures.
 
 ## Contributing
 
-This is an early-stage project. Contributions welcome! Areas where help is needed:
-- Reverse engineering the DMX device ioctl interface
-- Testing with different SN110 hardware revisions
-- sACN/Art-Net protocol implementation
-- uClinux/ARM7 cross-compilation expertise
+Contributions are welcome, especially:
+
+- Testing on other SN110 hardware revisions and firmware versions
+- Art-Net and ShowNet support
+- Photos of the board for the hardware docs
 
 ## License
 
 This project's original source code is released under the MIT License.
-Original Strand firmware files in `dump/` remain the property of Strand Lighting Ltd.
+Strand firmware and binaries remain the property of Strand Lighting Ltd. and
+are not included in this repository.
 
 ## Acknowledgments
 

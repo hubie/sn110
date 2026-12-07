@@ -15,10 +15,15 @@
 #include "../common.h"
 
 #define CONFIG_FILE_PATH    "/etc/220node.cfg"
-#define STRAND_CONFIG_PATH  "/etc/220node.cfg.strand"
+#define CONFIG_FLASH_OK_PATH "/tmp/cfgsave.ok"
+#define CONFIG_NET_CHANGED_PATH "/tmp/cfgnet.chg"
+#define DAEMON_PID_PATH     "/var/run/lxnetdmx.pid"
 #define IFUP_FILE_PATH      "/etc/ifup-eth0"
 #define CONFIG_MAX_LINE     256
-#define STRAND_MAX_SIZE     2048
+#define CONFIG_MAX_FILE     4096
+/* Largest config we pass to 'nodecfg put'. A full config is ~900 bytes;
+ * this only guards against runaway growth. */
+#define CONFIG_FLASH_MAX_SIZE 2048
 
 /*
  * Load node configuration from file.
@@ -34,11 +39,10 @@ int config_load(const char *path, node_config_t *config);
 int config_save(const char *path, const node_config_t *config);
 
 /*
- * Save only Strand-compatible keys to a separate file.
- * Used by the CGI to write a file safe for 'nodecfg put'.
- * Returns 0 on success, -1 on error, -2 if output exceeds size limit.
+ * Returns 1 if the config file at path exists and is small enough to save
+ * to flash with 'nodecfg put', 0 otherwise.
  */
-int config_save_strand(const char *path, const node_config_t *config);
+int config_fits_flash(const char *path);
 
 /*
  * Initialize configuration with defaults.

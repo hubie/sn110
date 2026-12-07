@@ -192,7 +192,7 @@ static void test_blink(void)
         "sn110dmx v0.2   "
         "P0:TX  sACN u1  "
         "P1:RX  sACN u2  "
-        "192.168.2.231   ",
+        "192.168.1.50   ",
         64);
     lcd_close();
     printf("  Base screen written. Starting blink in 2 seconds...\n");

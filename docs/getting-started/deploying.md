@@ -21,15 +21,27 @@ available. There are two deployment methods: permanent flash install
 
 The install process builds a custom flash image using the official Strand
 firmware as a base (for the kernel and system utilities). This file is not
-distributed with the project — you download your own copy from the Internet
-Archive:
+distributed with the project.
+
+!!! danger "The base must match the firmware your board runs"
+    The base image's kernel must be **at least as new as the kernel on the
+    device**. Check with `telnet <ip>` then `cat /proc/version`. An older
+    kernel may not support the board, and the bootloader starts any image
+    with a valid checksum. `install.sh` and `restore.sh` check this before
+    flashing and refuse an older kernel.
+
+The default base is **v2.10.5**, at
+`dump/official-firmware/sn110-2_10_5.chk`. It is extracted from the backup
+bank (blk3) of a JTAG flash dump:
 
 ```bash
-./tools/fetch_base_image.sh
+python3 tools/extract_chk.py <flash_dump.bin>   # writes sn110-2_10_5-blk3.chk
+mv dump/official-firmware/sn110-2_10_5-blk3.chk dump/official-firmware/sn110-2_10_5.chk
 ```
 
-This downloads `sn110-2_6_11.chk` (~1.8 MB) from the Wayback Machine and
-verifies it against a known SHA-256 hash. You only need to do this once.
+`./tools/fetch_base_image.sh` downloads the public **v2.6.11** image from
+the Wayback Machine. Use it only for reference, or for a board that itself
+runs v2.6.11.
 
 ## How Flash Install Works
 
@@ -42,19 +54,36 @@ verifies it against a known SHA-256 hash. You only need to do this once.
 
 The install process:
 
-1. `tools/make_chk.py` takes the original `.chk` image, decompresses the
-   Minix filesystem, replaces `/usr/bin/lxnetdmx` with our firmware binary,
-   recompresses, and rebuilds the `.chk` with a valid checksum
-2. The resulting image is uploaded to `/tmp/sn110.chk` on the device via FTP
-3. A flash script runs the standard Strand update sequence:
-   `nodecfg checksum` → `eflash` → `wflash` → `vflash` → `reboot`
+1. `tools/make_chk.py --with-web` takes the base `.chk` image, decompresses
+   the Minix filesystem, puts our files in (see below), recompresses it, and
+   rebuilds the `.chk` with a valid checksum. It then re-reads the finished
+   image and checks every file, zone and inode before writing it out.
+2. `install.sh` checks the image's kernel against the device's, then
+   uploads it to `/tmp/sn110.chk` via FTP
+3. The device's own `swinstal.sh` / `flashsw.sh` run the standard Strand
+   update sequence: `nodecfg checksum` → `eflash` → `wflash` → `vflash` →
+   reboot
+
+### What the image contains
+
+The kernel and everything else come unchanged from the base image. On top:
+
+| Path | Change |
+|------|--------|
+| `/usr/bin/lxnetdmx` | Replaced by `sn110dmx` (the boot script starts and supervises it under this name) |
+| `/cgi-bin/cgi_config` | Added: web UI CGI binary |
+| `/cgi-bin/cfgget.cgi`, `cfgpost.cgi` | Replaced: config page and save handler |
+| `/cgi-bin/fwget.cgi` | Added: firmware information page |
+| `/etc/ifupdly.sh` | Added: re-applies network settings after a save |
+| `/index.html` | Replaced: redirects to the config page |
+| `/etc/rc` | Patched in two ways. (1) Strand's `sn110lcd` no longer runs as a background display daemon: our daemon drives the LCD, and with both running the display flickers between two layouts. `sn110lcd` itself stays, because the installer and boot script use it for one-shot messages; `--keep-sn110lcd` skips this part. (2) The watchdog loop's restart lines are rewritten. Strand's shell runs `if ... cmd &` in the *foreground*, so after any restart the loop blocked on that program and stopped checking for the install trigger. The restarts now use `if exists ... goto` and a plain `cmd &`. |
 
 This is the same mechanism Strand used for official firmware updates.
 
 ## Automated Install (Recommended)
 
 ```bash
-./tools/install.sh 192.168.2.231
+./tools/install.sh 192.168.1.50
 ```
 
 The script:
@@ -70,27 +99,31 @@ The script:
 After reboot, the open firmware runs permanently — survives power cycles.
 
 !!! danger "Do not power off during flashing"
-    The flash update erases and rewrites the main firmware partition. If
-    power is lost mid-write, the device will fall back to BOOTP/TFTP
-    recovery mode (recoverable, but inconvenient).
+    The flash update erases and rewrites the main firmware partition (blk5).
+    If power is lost mid-write, blk5's checksum fails and the bootloader
+    falls back to the backup partition (blk3). If that does not boot either,
+    see [JTAG Recovery](../recovery/jtag-recovery.md).
 
 ### Verifying
 
 - The LCD display should show the boot splash, then switch to the status display
 - Send sACN data from your lighting console or software (e.g., QLC+) and verify
   DMX output on the connected port
-- `telnet` to the device — the process list should show `sn110dmx`
+- `telnet` to the device: `ps` should list `/usr/bin/lxnetdmx` at about
+  136 KB (Strand's is about 3 MB), and no `/usr/bin/sn110lcd`
+- The web UI's Firmware page shows the version, build date and kernel
 
 ### Rollback
 
 To restore the original Strand firmware:
 
 ```bash
-./tools/restore.sh 192.168.2.231
+./tools/restore.sh 192.168.1.50
 ```
 
-This flashes the original `.chk` image (`dump/official-firmware/sn110-2_6_11.chk`)
-using the same erase/write/verify/reboot sequence.
+This flashes the original `.chk` image (`dump/official-firmware/sn110-2_10_5.chk`,
+override with `ORIGINAL_CHK=...`) using the same erase/write/verify/reboot
+sequence, after the same kernel-version check as `install.sh`.
 
 ## Manual Deployment (Testing)
 
@@ -100,13 +133,13 @@ flash. Files in `/tmp/` are lost on reboot — this is the safe way to test.
 ### Step 1: Upload via FTP
 
 ```bash
-curl -s -T build/sn110dmx.bflt ftp://192.168.2.231/tmp/sn110dmx
+curl -s -T build/sn110dmx.bflt ftp://192.168.1.50/tmp/sn110dmx
 ```
 
 ### Step 2: Run via Telnet
 
 ```bash
-telnet 192.168.2.231
+telnet 192.168.1.50
 ```
 
 Once connected:
@@ -160,19 +193,28 @@ python3 tools/make_chk.py
 
 # Custom paths
 python3 tools/make_chk.py \
-    --base dump/official-firmware/sn110-2_6_11.chk \
+    --base dump/official-firmware/sn110-2_10_5.chk \
     --firmware build/sn110dmx.bflt \
     --output build/sn110-custom.chk
 
 # Verify an existing .chk file's checksum
 python3 tools/make_chk.py --verify-only --base build/sn110-custom.chk
+
+# Show an image's kernel version, filesystem offset and checksum
+python3 tools/make_chk.py --info --base build/sn110-custom.chk
+
+# Refuse (exit 1) if the image's kernel is older than the device's
+python3 tools/make_chk.py --check-device 192.168.1.50 --base build/sn110-custom.chk
 ```
 
 ## How the Install Mechanism Works
 
 The device's `/etc/rc` boot script runs a watchdog loop that checks every 10
 seconds for a trigger file at `/tmp/install.arm`. When found, it executes
-`/tmp/install.sh` (the device-side flash script uploaded by `tools/install.sh`).
+`/tmp/install.sh`. `tools/install.sh` uploads a one-line `install.sh` that
+runs Strand's `/usr/bin/swinstal.sh`, in two phases: the first frees RAM
+space, and the second (gated by `/tmp/swflash.sh`) runs `flashsw.sh` to
+flash the uploaded `/tmp/sn110.chk`.
 
 This is the same mechanism the factory firmware uses for updates. The open
 firmware install scripts piggyback on it rather than inventing a new process.
@@ -184,7 +226,7 @@ Key files:
 | `tools/install.sh` | Your computer | Builds .chk, uploads to device, triggers flash |
 | `tools/restore.sh` | Your computer | Uploads original .chk, triggers flash |
 | `tools/make_chk.py` | Your computer | Builds custom .chk image from base + firmware |
-| `tools/device/install.sh` | The device | Reference copy of the device-side flash script |
+| `/usr/bin/swinstal.sh`, `flashsw.sh` | The device | Strand's own installer (part of the firmware) |
 
 ## Web Interface
 
@@ -192,7 +234,7 @@ The firmware includes a web-based configuration interface. After the daemon star
 navigate to:
 
 ```
-http://192.168.2.231/
+http://192.168.1.50/
 ```
 
 The web UI allows configuring:

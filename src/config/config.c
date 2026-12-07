@@ -4,7 +4,7 @@
  * Reads and writes the 220node.cfg configuration in Strand format:
  *   nodeaddr = 192.168.0.71
  *   hostname = SN110
- *   macaddr = 00:E0:01:00:EC:FD
+ *   macaddr = 00:E0:01:12:34:56
  *
  * We extend the format with keys for protocol settings (protocol,
  * sacn_universe_0, etc.). These are ignored by the original nodecfg
@@ -22,6 +22,7 @@
 
 #include <string.h>
 #include <stdlib.h>
+#include <unistd.h>
 
 #ifdef HOST_BUILD
 #include <stdio.h>
@@ -155,13 +156,25 @@ int parse_addr_mode(const char *str)
     return ADDR_MODE_STATIC;
 }
 
+/* Case-insensitive ASCII string compare (Strand writes "On"/"Off") */
+static int eq_nocase(const char *a, const char *b)
+{
+    for (; *a && *b; a++, b++) {
+        char ca = (*a >= 'A' && *a <= 'Z') ? *a + 32 : *a;
+        char cb = (*b >= 'A' && *b <= 'Z') ? *b + 32 : *b;
+        if (ca != cb)
+            return 0;
+    }
+    return *a == *b;
+}
+
 int parse_backlight(const char *str)
 {
-    if (strcmp(str, "off") == 0)
+    if (eq_nocase(str, "off"))
         return LCD_BACKLIGHT_OFF;
-    if (strcmp(str, "on") == 0)
+    if (eq_nocase(str, "on"))
         return LCD_BACKLIGHT_ON;
-    if (strcmp(str, "auto") == 0)
+    if (eq_nocase(str, "auto"))
         return LCD_BACKLIGHT_AUTO;
     return LCD_BACKLIGHT_ON;
 }
@@ -251,11 +264,14 @@ int config_load(const char *path, node_config_t *config)
         }
         else if (strcmp(k, "lcd_backlight") == 0)
             config->lcd_backlight = parse_backlight(v);
-        else if (strcmp(k, "dmx_slot_monitor_0") == 0) {
+        /* Strand's names; older builds of ours used dmx_slot_monitor_N */
+        else if (strcmp(k, "dmx1_slot_monitor") == 0 ||
+                 strcmp(k, "dmx_slot_monitor_0") == 0) {
             int val = atoi(v);
             config->dmx_slot_monitor[0] = val < 0 ? 0 : (val > 512 ? 512 : val);
         }
-        else if (strcmp(k, "dmx_slot_monitor_1") == 0) {
+        else if (strcmp(k, "dmx2_slot_monitor") == 0 ||
+                 strcmp(k, "dmx_slot_monitor_1") == 0) {
             int val = atoi(v);
             config->dmx_slot_monitor[1] = val < 0 ? 0 : (val > 512 ? 512 : val);
         }
@@ -304,20 +320,13 @@ static const char *managed_keys[NUM_MANAGED_KEYS] = {
     "dmx_port0_mode", "dmx_port1_mode",
     "dmx1_label", "dmx2_label",
     "addr_mode", "lcd_contrast", "lcd_backlight",
-    "dmx_slot_monitor_0", "dmx_slot_monitor_1"
+    "dmx1_slot_monitor", "dmx2_slot_monitor"
 };
 
-/* Keys safe to write via nodecfg put (Strand-compatible subset).
- * Extension keys (addr_mode, lcd_*, slot_monitor, etc.) are excluded
- * because they could cause nodecfg to overflow flash. */
-#define NUM_STRAND_KEYS 12
-
-static const char *strand_keys[NUM_STRAND_KEYS] = {
-    "nodeaddr", "hostname", "macaddr", "netmask", "gateway",
-    "protocol", "dmx_holdtime",
-    "sacn_universe_0", "sacn_universe_1",
-    "dmx_port0_mode", "dmx_port1_mode",
-    "dmx1_label"
+/* Key names written by older builds; dropped on save (replaced above). */
+#define NUM_OBSOLETE_KEYS 2
+static const char *obsolete_keys[NUM_OBSOLETE_KEYS] = {
+    "dmx_slot_monitor_0", "dmx_slot_monitor_1"
 };
 
 /* Format one of our managed keys into buf. Returns bytes written. */
@@ -383,14 +392,19 @@ static int format_key(char *buf, int bufsize, const char *key,
     if (strcmp(key, "lcd_contrast") == 0)
         return snprintf(buf, bufsize, "lcd_contrast = %d\n",
                 config->lcd_contrast);
-    if (strcmp(key, "lcd_backlight") == 0)
+    if (strcmp(key, "lcd_backlight") == 0) {
+        /* Strand's spelling ("On"/"Off"), which its nodecfg reads too */
+        static const char *strand_name[] = { "Off", "On", "Auto" };
+        int m = config->lcd_backlight;
         return snprintf(buf, bufsize, "lcd_backlight = %s\n",
-                backlight_name(config->lcd_backlight));
-    if (strcmp(key, "dmx_slot_monitor_0") == 0)
-        return snprintf(buf, bufsize, "dmx_slot_monitor_0 = %d\n",
+                (m >= LCD_BACKLIGHT_OFF && m <= LCD_BACKLIGHT_AUTO) ?
+                strand_name[m - LCD_BACKLIGHT_OFF] : "On");
+    }
+    if (strcmp(key, "dmx1_slot_monitor") == 0)
+        return snprintf(buf, bufsize, "dmx1_slot_monitor = %d\n",
                 config->dmx_slot_monitor[0]);
-    if (strcmp(key, "dmx_slot_monitor_1") == 0)
-        return snprintf(buf, bufsize, "dmx_slot_monitor_1 = %d\n",
+    if (strcmp(key, "dmx2_slot_monitor") == 0)
+        return snprintf(buf, bufsize, "dmx2_slot_monitor = %d\n",
                 config->dmx_slot_monitor[1]);
     return 0;
 }
@@ -399,25 +413,19 @@ static int format_key(char *buf, int bufsize, const char *key,
  * Preserve-and-merge save:
  *  1. Read existing file into memory
  *  2. Rewrite: for each original line, update managed keys or pass through
+ *     (Strand's own keys such as "dmx = ..." and "boottest" are kept)
  *  3. Append any managed keys not already present
  */
-/*
- * Internal save: write a config file using the given key list.
- * If skip_extension_keys is set, lines with keys NOT in key_list
- * are dropped (for strand-safe save). Otherwise unknown lines are preserved.
- */
-static int _config_save_internal(const char *path,
-                                 const node_config_t *config,
-                                 const char **key_list, int num_keys,
-                                 int skip_extension_keys)
+int config_save(const char *path, const node_config_t *config)
 {
+    const char **key_list = managed_keys;
+    const int num_keys = NUM_MANAGED_KEYS;
     FILE *f;
-    char existing[2048];
+    static char existing[CONFIG_MAX_FILE];
     int existing_len = 0;
-    char written[20]; /* max keys */
+    char written[NUM_MANAGED_KEYS];
     int i;
 
-    if (num_keys > 20) num_keys = 20;
     memset(written, 0, sizeof(written));
 
     /* Step 1: Read existing file into memory (if it exists) */
@@ -459,6 +467,11 @@ static int _config_save_internal(const char *path,
                 char key_tmp[64], val_tmp[192];
                 if (sscanf(linebuf, "%63[^=]=%191[^\n\r]", key_tmp, val_tmp) == 2) {
                     char *k = trim(key_tmp);
+                    /* Old spelling of a managed key: drop it */
+                    for (i = 0; i < NUM_OBSOLETE_KEYS; i++) {
+                        if (strcmp(k, obsolete_keys[i]) == 0)
+                            goto next_line;
+                    }
                     /* If it's in our key list, write updated value */
                     for (i = 0; i < num_keys; i++) {
                         if (strcmp(k, key_list[i]) == 0) {
@@ -469,20 +482,6 @@ static int _config_save_internal(const char *path,
                             written[i] = 1;
                             goto next_line;
                         }
-                    }
-                    /* Key not in our list */
-                    if (skip_extension_keys) {
-                        /* Drop extension keys — only preserve
-                         * truly unknown Strand keys */
-                        int is_extension = 0;
-                        for (i = 0; i < NUM_MANAGED_KEYS; i++) {
-                            if (strcmp(k, managed_keys[i]) == 0) {
-                                is_extension = 1;
-                                break;
-                            }
-                        }
-                        if (is_extension)
-                            goto next_line; /* skip it */
                     }
                 }
             }
@@ -508,34 +507,17 @@ next_line:
     return 0;
 }
 
-int config_save(const char *path, const node_config_t *config)
+int config_fits_flash(const char *path)
 {
-    return _config_save_internal(path, config,
-                                managed_keys, NUM_MANAGED_KEYS, 0);
-}
+    FILE *f = fopen(path, "r");
+    static char buf[CONFIG_FLASH_MAX_SIZE + 1];
+    int n;
 
-int config_save_strand(const char *path, const node_config_t *config)
-{
-    int ret;
-
-    ret = _config_save_internal(path, config,
-                                strand_keys, NUM_STRAND_KEYS, 1);
-    if (ret != 0)
-        return ret;
-
-    /* Size check — refuse if output is too large for flash */
-    {
-        FILE *f = fopen(path, "r");
-        if (f) {
-            char buf[STRAND_MAX_SIZE + 1];
-            int n = fread(buf, 1, sizeof(buf), f);
-            fclose(f);
-            if (n > STRAND_MAX_SIZE)
-                return -2; /* too large */
-        }
-    }
-
-    return 0;
+    if (!f)
+        return 0;
+    n = fread(buf, 1, sizeof(buf), f);
+    fclose(f);
+    return n > 0 && n <= CONFIG_FLASH_MAX_SIZE;
 }
 
 /* Helper: write static IP ifconfig + route commands */
@@ -598,10 +580,13 @@ int config_generate_ifup(const char *path, const node_config_t *config)
         fprintf(f, "/sbin/pump -i eth0\n");
         break;
     case ADDR_MODE_DHCP_STATIC:
-        /* Try DHCP first, fall back to static if it fails */
-        fprintf(f, "/sbin/pump -i eth0 || {\n");
+        /* Try DHCP first, fall back to static if it fails. Written for
+         * the SN110's shell, which has no "||" or "{ }" but does have
+         * "if ok goto LABEL" (as used by Strand's flashsw.sh). */
+        fprintf(f, "/sbin/pump -i eth0\n");
+        fprintf(f, "if ok goto Done\n");
         _ifup_static(f, config);
-        fprintf(f, "}\n");
+        fprintf(f, "Done:\n");
         break;
     default: /* ADDR_MODE_STATIC */
         _ifup_static(f, config);

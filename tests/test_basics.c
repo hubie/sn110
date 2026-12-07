@@ -574,16 +574,16 @@ static void test_config_mac_parse(void) {
 
     f = fopen(path, "w");
     assert(f != NULL);
-    fprintf(f, "macaddr = 00:E0:01:00:EC:FD\n");
+    fprintf(f, "macaddr = 00:E0:01:12:34:56\n");
     fclose(f);
 
     assert(config_load(path, &config) == 0);
     assert(config.mac[0] == 0x00);
     assert(config.mac[1] == 0xE0);
     assert(config.mac[2] == 0x01);
-    assert(config.mac[3] == 0x00);
-    assert(config.mac[4] == 0xEC);
-    assert(config.mac[5] == 0xFD);
+    assert(config.mac[3] == 0x12);
+    assert(config.mac[4] == 0x34);
+    assert(config.mac[5] == 0x56);
 
     remove(path);
 }
@@ -678,7 +678,7 @@ static void test_config_strand_format_load(void) {
     assert(f != NULL);
     fprintf(f, "nodeaddr = 192.168.0.71\n");
     fprintf(f, "hostname = SN110-A\n");
-    fprintf(f, "macaddr = 00:E0:01:00:EC:FD\n");
+    fprintf(f, "macaddr = 00:E0:01:12:34:56\n");
     fprintf(f, "netmask = 255.255.255.0\n");
     fprintf(f, "gateway = 192.168.0.1\n");
     fprintf(f, "protocol = sacn\n");
@@ -696,7 +696,7 @@ static void test_config_strand_format_load(void) {
     assert(strcmp(config.hostname, "SN110-A") == 0);
     assert(config.mac[0] == 0x00);
     assert(config.mac[1] == 0xE0);
-    assert(config.mac[5] == 0xFD);
+    assert(config.mac[5] == 0x56);
     assert(config.netmask == ((255u << 24) | (255u << 16) | (255u << 8) | 0u));
     assert(config.gateway == ((192u << 24) | (168u << 16) | (0u << 8) | 1u));
     assert(config.active_protocol == PROTO_SACN);
@@ -892,62 +892,32 @@ static void test_config_addr_mode_backward_compat(void) {
     remove(path);
 }
 
-static void test_config_save_strand_excludes_extensions(void) {
+static void test_config_save_keeps_all_keys(void) {
     node_config_t config;
-    const char *path = "/tmp/sn110_test_strand_ext.cfg";
-    char buf[2048];
+    const char *path = "/tmp/sn110_test_full_save.cfg";
+    char buf[4096];
     FILE *f;
     int n;
 
-    config_defaults(&config);
-    config.addr_mode = ADDR_MODE_STATIC;
-    config.ip_addr = (192u << 24) | (168u << 16) | (0u << 8) | 71u;
-    config.lcd_contrast = 50;
-    config.lcd_backlight = LCD_BACKLIGHT_AUTO;
-    config.dmx_slot_monitor[0] = 42;
-
-    assert(config_save_strand(path, &config) == 0);
-
-    f = fopen(path, "r");
-    assert(f != NULL);
-    n = fread(buf, 1, sizeof(buf) - 1, f);
-    buf[n] = '\0';
-    fclose(f);
-
-    /* Strand keys should be there */
-    assert(strstr(buf, "nodeaddr = 192.168.0.71") != NULL);
-    assert(strstr(buf, "hostname = SN110") != NULL);
-
-    /* Extension keys should NOT be there */
-    assert(strstr(buf, "addr_mode") == NULL);
-    assert(strstr(buf, "lcd_contrast") == NULL);
-    assert(strstr(buf, "lcd_backlight") == NULL);
-    assert(strstr(buf, "dmx_slot_monitor") == NULL);
-
-    remove(path);
-}
-
-static void test_config_save_strand_preserves_unknown(void) {
-    node_config_t config;
-    const char *path = "/tmp/sn110_test_strand_unk.cfg";
-    char buf[2048];
-    FILE *f;
-    int n;
-
-    /* Write a file with unknown Strand keys */
+    /* A config as Strand's v2.10.5 firmware stores it */
     f = fopen(path, "w");
     assert(f != NULL);
-    fprintf(f, "nodetype = 220\n");
     fprintf(f, "nodeaddr = 10.0.1.50\n");
-    fprintf(f, "boottest = 1\n");
-    fprintf(f, "dmx = 01FF00\n");
+    fprintf(f, "lcd_backlight = Off\n");
+    fprintf(f, "boottest = Off\n");
+    fprintf(f, "dmx = 1 off 1 512 1\n");
+    fprintf(f, "dmx_slot_monitor_0 = 7\n");             /* old spelling */
     fclose(f);
 
-    config_defaults(&config);
+    assert(config_load(path, &config) == 0);
+    assert(config.dmx_slot_monitor[0] == 7);
+    assert(config.lcd_backlight == LCD_BACKLIGHT_OFF);   /* "Off", any case */
     config.addr_mode = ADDR_MODE_STATIC;
     config.ip_addr = (192u << 24) | (168u << 16) | (1u << 8) | 100u;
+    config.lcd_contrast = 50;
+    config.dmx_slot_monitor[0] = 42;
 
-    assert(config_save_strand(path, &config) == 0);
+    assert(config_save(path, &config) == 0);
 
     f = fopen(path, "r");
     assert(f != NULL);
@@ -955,36 +925,42 @@ static void test_config_save_strand_preserves_unknown(void) {
     buf[n] = '\0';
     fclose(f);
 
-    /* Unknown Strand keys preserved */
-    assert(strstr(buf, "nodetype = 220") != NULL);
-    assert(strstr(buf, "boottest = 1") != NULL);
-    assert(strstr(buf, "dmx = 01FF00") != NULL);
-
-    /* Updated value */
+    /* Strand's own keys are preserved */
+    assert(strstr(buf, "boottest = Off") != NULL);
+    assert(strstr(buf, "dmx = 1 off 1 512 1") != NULL);
+    /* Managed keys updated in place, in Strand's spelling */
     assert(strstr(buf, "nodeaddr = 192.168.1.100") != NULL);
+    assert(strstr(buf, "lcd_backlight = Off") != NULL);
+    /* Our extension keys are saved too (the whole file goes to flash) */
+    assert(strstr(buf, "addr_mode = static") != NULL);
+    assert(strstr(buf, "lcd_contrast = 50") != NULL);
+    assert(strstr(buf, "dmx1_slot_monitor = 42") != NULL);  /* Strand's name */
+    assert(strstr(buf, "dmx_slot_monitor_0") == NULL);    /* old line dropped */
+    assert(config_fits_flash(path) == 1);
 
     remove(path);
 }
 
-static void test_config_save_strand_size_limit(void) {
-    node_config_t config;
-    const char *path = "/tmp/sn110_test_strand_big.cfg";
+static void test_config_fits_flash(void) {
+    const char *path = "/tmp/sn110_test_flash_size.cfg";
     FILE *f;
     int i;
 
-    /* Write a file that will be over STRAND_MAX_SIZE */
+    remove(path);
+    assert(config_fits_flash(path) == 0);          /* missing */
+
     f = fopen(path, "w");
     assert(f != NULL);
     for (i = 0; i < 200; i++)
         fprintf(f, "unknownkey_%d = value_with_padding_to_fill_%d\n", i, i);
     fclose(f);
+    assert(config_fits_flash(path) == 0);          /* > CONFIG_FLASH_MAX_SIZE */
 
-    config_defaults(&config);
-    config.addr_mode = ADDR_MODE_STATIC;
-    config.ip_addr = (10u << 24) | (0u << 16) | (1u << 8) | 1u;
-
-    /* Should fail with -2 (too large) */
-    assert(config_save_strand(path, &config) == -2);
+    f = fopen(path, "w");
+    assert(f != NULL);
+    fprintf(f, "nodeaddr = 0\n");
+    fclose(f);
+    assert(config_fits_flash(path) == 1);
 
     remove(path);
 }
@@ -1030,8 +1006,12 @@ static void test_config_generate_ifup_dhcp_static(void) {
     buf[n] = '\0';
     fclose(f);
 
-    /* Should try DHCP first, then fall back to static */
-    assert(strstr(buf, "/sbin/pump -i eth0 ||") != NULL);
+    /* Should try DHCP first, then fall back to static, using only syntax
+     * the SN110's shell supports */
+    assert(strstr(buf, "/sbin/pump -i eth0\nif ok goto Done\n") != NULL);
+    assert(strstr(buf, "Done:") != NULL);
+    assert(strstr(buf, "||") == NULL);
+    assert(strchr(buf, '{') == NULL);
     assert(strstr(buf, "/sbin/ifconfig eth0 10.0.1.50") != NULL);
 
     remove(path);
@@ -1071,6 +1051,8 @@ static void test_config_lcd_backlight_parse(void) {
     assert(parse_backlight("on") == LCD_BACKLIGHT_ON);
     assert(parse_backlight("auto") == LCD_BACKLIGHT_AUTO);
     assert(parse_backlight("bogus") == LCD_BACKLIGHT_ON); /* default */
+    assert(parse_backlight("Off") == LCD_BACKLIGHT_OFF);  /* Strand spelling */
+    assert(parse_backlight("ON") == LCD_BACKLIGHT_ON);
 }
 
 static void test_cgi_parse_dhcp_static_mode(void) {
@@ -1225,9 +1207,8 @@ int main(void) {
     printf("\naddr_mode + Strand-safe save:\n");
     TEST(config_addr_mode_save_load);
     TEST(config_addr_mode_backward_compat);
-    TEST(config_save_strand_excludes_extensions);
-    TEST(config_save_strand_preserves_unknown);
-    TEST(config_save_strand_size_limit);
+    TEST(config_save_keeps_all_keys);
+    TEST(config_fits_flash);
     TEST(config_dhcp_static_mode);
     TEST(config_generate_ifup_dhcp_static);
     TEST(config_lcd_defaults);

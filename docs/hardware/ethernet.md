@@ -24,7 +24,7 @@ The SN110 uses the NS7520's built-in Ethernet MAC for 10/100 Mbps networking.
 !!! tip "Finding your device"
     If you don't know the device's IP address, check the LCD display after
     boot -- the status screen shows the current IP. You can also scan your
-    network with `nmap -sn 192.168.2.0/24` or look for the Strand OUI
+    network with `nmap -sn 192.168.1.0/24` or look for the Strand OUI
     (00:E0:01) in your DHCP server's lease table.
 
 ## IP Address Detection

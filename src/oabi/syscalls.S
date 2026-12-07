@@ -86,6 +86,7 @@ exit:
 
 SYSCALL waitpid, 7          /* pid_t waitpid(pid_t pid, int *status, int opts) */
 SYSCALL getpid, 20          /* pid_t getpid(void) */
+SYSCALL kill, 37            /* int kill(pid_t pid, int sig) */
 
 /* ================================================================== */
 /* Signals                                                            */

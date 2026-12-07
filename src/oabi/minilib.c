@@ -132,6 +132,18 @@ char *strchr(const char *s, int c)
     return (c == 0) ? (char *)s : NULL;
 }
 
+char *strstr(const char *haystack, const char *needle)
+{
+    size_t n = strlen(needle);
+    if (n == 0)
+        return (char *)haystack;
+    for (; *haystack; haystack++) {
+        if (*haystack == *needle && strncmp(haystack, needle, n) == 0)
+            return (char *)haystack;
+    }
+    return NULL;
+}
+
 /* ================================================================== */
 /* Environment variables                                               */
 /* ================================================================== */
