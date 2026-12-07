@@ -21,7 +21,8 @@ The node has two firmware banks (the docs use these names):
 
 Steps:
 
-  1. Reads the node's MAC address and running kernel over telnet.
+  1. Reads the node's MAC address (from its settings file) and running
+     kernel over telnet.
   2. Uploads build/flashread.bflt (a 7 KB read-only CGI) into the node's RAM
      filesystem, downloads both banks over HTTP, and removes flashread again
      (always, also after an error).
@@ -109,16 +110,26 @@ class Telnet:
 # ── The node ────────────────────────────────────────────────────────────────
 
 def read_identity(ip):
-    """Return (mac 'aa:bb:..', /proc/version text) from the node."""
+    """Return (mac 'aa:bb:..', /proc/version text) from the node.
+
+    The MAC comes from Strand's settings file (key "macaddr"), read with the
+    shell's built-in cat. /sbin/ifconfig is only the fallback: under Strand's
+    own firmware the node is so short of memory that ifconfig cannot start
+    ("out of virtual memory", seen 2026-12-07).
+    """
     tn = Telnet(ip)
     try:
-        ifc = tn.run('/sbin/ifconfig eth0', 1.5)
+        cfg = tn.run('cat /etc/220node.cfg', 1.5)
         version = tn.run('cat /proc/version', 1.5)
+        m = re.search(r'^\s*macaddr\s*=\s*' + MAC_RE.pattern, cfg, re.M)
+        if not m:
+            ifc = tn.run('/sbin/ifconfig eth0', 1.5)
+            m = MAC_RE.search(ifc)
+            if not m:
+                raise RuntimeError('could not read the MAC address (no "macaddr" in '
+                                   f'/etc/220node.cfg, and /sbin/ifconfig eth0 said):\n{ifc}')
     finally:
         tn.close()
-    m = MAC_RE.search(ifc)
-    if not m:
-        raise RuntimeError(f'could not read the MAC address from "/sbin/ifconfig eth0":\n{ifc}')
     kernel, _ = kernel_version(version)
     if not kernel:
         raise RuntimeError(f'could not read the kernel version:\n{version}')
