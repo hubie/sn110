@@ -55,7 +55,8 @@ LABELS = [
     # LM2576 (U9): numbered tags under each pin, plus a legend (no leaders)
     *[(str(n), x, 995, [], DANGER if n <= 2 else POWER, 'center', 30)
       for n, x in enumerate(U9_PINS, 1)],
-    ("U9 LM2576HVS-3.3", 2560, 1050, [], POWER, 'right'),
+    ("U9 LM2576HVS-3.3", 2850, 475, [], POWER, 'center'),
+    ("U9 pins", 2560, 1050, [], POWER, 'right', 34),
     ("1  VIN (~48 V)", 2560, 1125, [], DANGER, 'right'),
     ("2  switch out, NOT 3.3 V", 2560, 1200, [], DANGER, 'right'),
     ("3  GND (and tab)", 2560, 1275, [], POWER, 'right'),
