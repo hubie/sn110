@@ -1,2 +1,2 @@
 #!/bin/sh
-/usr/bin/cgi_config
+/cgi-bin/cgi_config

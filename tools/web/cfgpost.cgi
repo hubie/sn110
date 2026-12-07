@@ -1,21 +1,26 @@
 #!/bin/sh
-# cfgpost.cgi — POST handler for web config
-# Runs cgi_config (which reads stdin, saves config), then syncs to flash.
-
-/usr/bin/cgi_config
-
-# Turn off DMX ports before reconfiguring
+# cfgpost.cgi — POST handler for the web config page.
+#
+# Written for the SN110's own shell (Strand "uClinux command shell"), which
+# has no $(...), [ ], subshells or variables; it does support
+# "if exists FILE command" and "command &".
+#
+# cgi_config reads the form, writes the full /etc/220node.cfg (Strand's keys
+# and ours), regenerates /etc/ifup-eth0, prints the response page, and asks
+# the DMX daemon to restart so the new settings take effect (/etc/rc restarts
+# it within 10 s). It also creates two flags for this script:
+#   /tmp/cfgsave.ok   the save worked and the file fits the flash sector
+#   /tmp/cfgnet.chg   the network settings changed
+/cgi-bin/cgi_config
+#
+# Disable DMX ports while flash is being updated
 /usr/bin/dmxtst /dev/dmx0 silentoff
 /usr/bin/dmxtst /dev/dmx1 silentoff
-
-# Write Strand-compatible keys to flash via nodecfg
-STRAND_CFG="/etc/220node.cfg.strand"
-if [ -f "$STRAND_CFG" ]; then
-    SIZE=$(wc -c < "$STRAND_CFG")
-    if [ "$SIZE" -lt 4096 ]; then
-        /sbin/nodecfg put "$STRAND_CFG"
-    fi
-fi
-
-# Apply network config in background (2s delay for HTTP response)
-(sleep 2; /bin/sh /etc/ifup-eth0) &
+#
+# Save the config to flash so it survives a reboot
+if exists /tmp/cfgsave.ok /sbin/nodecfg put /etc/220node.cfg
+if exists /tmp/cfgsave.ok rm /tmp/cfgsave.ok
+#
+# Re-apply the network settings (only if they changed) after the response
+# has been sent. Restarting eth0 interrupts every connection to the node.
+if exists /tmp/cfgnet.chg /bin/sh /etc/ifupdly.sh &

@@ -38,14 +38,13 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     config_save(path, &cfg);
     config_load(path, &cfg);
 
-    /* Exercise Strand-only save */
-    config_save_strand("/tmp/fuzz_config_strand.cfg", &cfg);
+    /* Exercise the flash size check */
+    config_fits_flash(path);
 
     /* Exercise ifup generation */
     config_generate_ifup("/tmp/fuzz_config_ifup.sh", &cfg);
 
     unlink(path);
-    unlink("/tmp/fuzz_config_strand.cfg");
     unlink("/tmp/fuzz_config_ifup.sh");
 
     return 0;
