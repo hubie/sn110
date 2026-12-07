@@ -23,7 +23,7 @@ The main loop in `src/main.c` runs at approximately 1-second intervals:
 
 ```
 while (running) {
-    1. Poll protocol sockets (sACN/Art-Net/ShowNet) with select()
+    1. Read the protocol socket (non-blocking recv; select() is broken for UDP)
     2. Process incoming packets → update DMX frame buffers
     3. Write DMX output frames to TX ports (open-write-close per frame)
     4. Read DMX input from RX ports → feed to protocol TX
@@ -93,8 +93,8 @@ a time:
 | Protocol | Module | Transport | Port |
 |----------|--------|-----------|------|
 | sACN (E1.31) | `sacn/` | UDP multicast | 5568 |
-| Art-Net | `artnet/` | UDP broadcast/unicast | 6454 |
+| Art-Net 4 | `artnet/` | UDP unicast (polls broadcast) | 6454 |
 | ShowNet | `shownet/` | UDP broadcast | 2501 |
 
 Each protocol module provides the same interface pattern: `init()`, socket
-polling via `select()`, and frame extraction into `dmx_frame_t`.
+polling with non-blocking `recv()`, and frame extraction into `dmx_frame_t`.

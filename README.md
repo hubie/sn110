@@ -96,6 +96,10 @@ The full documentation is at **[hubie.github.io/sn110](https://hubie.github.io/s
 
 Issues and pull requests are welcome.
 
+## Trademarks
+
+Art-Net™ Designed by and Copyright Artistic Licence.
+
 ## License
 
 This project's original source code is released under the MIT License.

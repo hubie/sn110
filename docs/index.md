@@ -15,7 +15,7 @@ modern multi-protocol DMX gateway that runs on the original hardware. It support
 | Protocol | Status | Description |
 |----------|--------|-------------|
 | **sACN (E1.31)** | Working | Primary protocol -- used by ETC Eos, QLC+, most modern systems |
-| **Art-Net** | Planned | Widely used alternative, especially for smaller setups |
+| **Art-Net 4** | Working | Widely used alternative, especially for smaller setups |
 | **ShowNet** | Planned | Backward compatibility with legacy Strand consoles |
 
 Each DMX port can be independently configured as **input** (DMX-to-network) or **output**
@@ -60,10 +60,13 @@ This firmware fixes that, starting with sACN (E1.31) support.
 
 ## Project Status
 
-The firmware is functional and in active development. The sACN (E1.31) DMX gateway
-works -- packets are received and output as DMX512. The web configuration interface
+The firmware is functional and in active development. The sACN (E1.31) and
+Art-Net 4 gateways work -- packets are received and output as DMX512, and DMX
+inputs are sent to the network. The web configuration interface
 is operational. The LCD display shows real-time port status with context-aware modes.
-Art-Net and ShowNet support are planned but not yet implemented.
+ShowNet support is planned but not yet implemented.
+
+Art-Net™ Designed by and Copyright Artistic Licence.
 
 !!! warning "Alpha Software"
     This firmware has been tested on a single SN110 unit (board rev V2.6.11).
