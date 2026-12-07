@@ -15,7 +15,8 @@
 #   is to rewrite the entire flash partition using a .chk firmware image.
 #
 #   This script:
-#     1. Builds a custom .chk image (replacing lxnetdmx with our firmware)
+#     1. Builds a custom .chk image: our daemon replaces lxnetdmx, and the
+#        web UI (cgi_config, CGI scripts, index.html) is added
 #     2. Uploads it to the device via FTP to /tmp/sn110.chk
 #     3. Triggers the device's standard flash update mechanism (flashsw.sh)
 #        which erases, writes, and verifies the flash partition, then reboots
@@ -23,7 +24,13 @@
 #   After reboot, the device runs our firmware permanently.
 #
 #   The original .chk image is required as a base (for the kernel and other
-#   filesystem contents). It is expected at dump/official-firmware/sn110-2_6_11.chk.
+#   filesystem contents). It is expected at dump/official-firmware/sn110-2_10_5.chk
+#   (override with BASE_CHK=...).
+#
+#   As a precaution, the base kernel must be at least as new as the device's
+#   (an older kernel may not support newer boards, and the bootloader would
+#   start it anyway). This script checks the device's /proc/version over
+#   telnet and refuses to flash an older kernel.
 #
 #   To restore the original firmware: ./tools/restore.sh <ip>
 #
@@ -38,7 +45,7 @@ cd "$PROJECT_DIR"
 
 IP="${1:-192.168.0.71}"
 BINARY="build/sn110dmx.bflt"
-BASE_CHK="dump/official-firmware/sn110-2_6_11.chk"
+BASE_CHK="${BASE_CHK:-dump/official-firmware/sn110-2_10_5.chk}"
 CUSTOM_CHK="build/sn110-custom.chk"
 BACKUP_DIR="dump/firmware/usr/bin"
 BACKUP_FILE="$BACKUP_DIR/lxnetdmx"
@@ -62,11 +69,20 @@ if [ ! -f "$BINARY" ]; then
     exit 1
 fi
 
+if [ ! -f "build/cgi_config.bflt" ]; then
+    echo "❌ Web UI binary not found: build/cgi_config.bflt"
+    echo "   Build it first:  make docker-cgi-bflt"
+    exit 1
+fi
+
 if [ ! -f "$BASE_CHK" ]; then
     echo "❌ Base firmware image not found: $BASE_CHK"
     echo "   This file is required to build the flash image."
     echo ""
-    echo "   Download it with:  ./tools/fetch_base_image.sh"
+    echo "   Extract it from a JTAG flash dump of a working SN110:"
+    echo "     python3 tools/extract_chk.py <flash_dump.bin>"
+    echo "   (see docs/recovery/jtag-recovery.md). Do NOT substitute the public"
+    echo "   v2.6.11 image unless the device itself runs v2.6.11."
     exit 1
 fi
 
@@ -105,10 +121,11 @@ fi
 # ── Build custom .chk image ─────────────────────────────────────────
 
 echo ""
-echo "Step 1/5: Building flash image..."
+echo "Step 1/4: Building flash image..."
 if ! python3 tools/make_chk.py \
         --base "$BASE_CHK" \
         --firmware "$BINARY" \
+        --with-web \
         --output "$CUSTOM_CHK"; then
     echo "  ❌ Failed to build .chk image!"
     exit 1
@@ -116,34 +133,41 @@ fi
 
 CHK_SIZE=$(wc -c < "$CUSTOM_CHK" | tr -d ' ')
 
-# ── Prepare device (free space for upload) ──────────────────────────
-#
-# The device's RAM filesystem (~2.9 MB) is nearly full. We must free
-# space before uploading the 1.8 MB .chk image. This mirrors what
-# Strand's /usr/bin/mkspace.sh does: delete large binaries that are
-# only needed for normal operation, not for flashing.
-#
-# This uses the /etc/rc install trigger mechanism to run a small prep
-# script on the device, then waits for it to complete before uploading.
-# The deleted files are restored from flash on the next reboot.
+# ── Kernel compatibility guard ──────────────────────────────────────
 
 echo ""
-echo "Step 2/5: Preparing device for upload..."
-echo "  Freeing space on device RAM filesystem..."
+echo "Checking image kernel against the device's kernel..."
+if ! python3 tools/make_chk.py --base "$CUSTOM_CHK" --check-device "$IP"; then
+    echo "  ❌ Refusing to flash (see above)."
+    exit 1
+fi
 
-PREP_SCRIPT='echo sn110: Preparing for firmware upload...
-rm /tmp/install.arm
-rm /usr/bin/lxnetdmx
-rm /usr/bin/mount
-rm /usr/bin/route
-rm /usr/bin/pump
-rm /usr/bin/ifconfig
-rm /sbin/httpd
-rm /usr/bin/dmxtst
-rm /usr/bin/selftst
-echo sn110: Space freed, ready for firmware upload.'
+# ── Flash using factory install mechanism ──────────────────────────
+#
+# The device has a two-phase install protocol (swinstal.sh + flashsw.sh):
+#
+#   Phase 1: Trigger swinstal.sh → frees RAM space, shows LCD prompt
+#            (does NOT kill processes — /etc/rc loop stays alive)
+#   Phase 2: Upload .chk, create gate file, trigger again → flashes
+#            (kills processes, validates, erases, writes, verifies, reboots)
+#
+# We drive this factory protocol exactly as Strand intended. The device-
+# side scripts handle all safety checks (checksum, erase verify, write
+# verify). Files deleted from RAM are restored from flash on reboot.
 
-printf '%s\n' "$PREP_SCRIPT" | curl -s -T - \
+echo ""
+echo "Step 2/4: Freeing device RAM (factory swinstal.sh Phase 1)..."
+
+# Upload swinstal.sh as /tmp/install.sh and trigger it.
+# Phase 1 (no /tmp/swflash.sh present): frees space, shows LCD message.
+# Remove any stale gate file so swinstal.sh runs Phase 1 (a list request
+# carries the DELE; uploading here would re-create the gate file instead).
+curl -s -o /dev/null -u "$FTP_USER:$FTP_PASS" "ftp://$IP/tmp/" -Q "DELE /tmp/swflash.sh" 2>/dev/null || true
+if curl -s -l -u "$FTP_USER:$FTP_PASS" "ftp://$IP/tmp/" | tr -d '\r' | grep -qx 'swflash.sh'; then
+    echo "  ❌ Could not remove stale /tmp/swflash.sh — aborting"
+    exit 1
+fi
+printf '/bin/sh /usr/bin/swinstal.sh\n' | curl -s -T - \
      -u "$FTP_USER:$FTP_PASS" \
      "ftp://$IP/tmp/install.sh"
 
@@ -151,27 +175,26 @@ echo "trigger" | curl -s -T - \
      -u "$FTP_USER:$FTP_PASS" \
      "ftp://$IP/tmp/install.arm"
 
-echo "  Waiting for device to free space (~15 seconds)..."
-sleep 15
-echo "  ✅ Device prepared"
+echo "  Waiting for device to free space (~20 seconds)..."
+echo "  (LCD will show 'Waiting for transfer of install file')"
+sleep 20
+echo "  ✅ Device ready for upload"
 
 # ── Upload .chk to device ───────────────────────────────────────────
 
 echo ""
-echo "Step 3/5: Uploading flash image to device ($CHK_SIZE bytes)..."
+echo "Step 3/4: Uploading flash image ($CHK_SIZE bytes)..."
 echo "  This may take a moment over a slow link..."
 if curl -s -T "$CUSTOM_CHK" \
      -u "$FTP_USER:$FTP_PASS" \
      "ftp://$IP/tmp/sn110.chk"; then
-    echo "  ✅ Flash image uploaded to /tmp/sn110.chk"
+    echo "  ✅ Uploaded to /tmp/sn110.chk"
 else
     echo "  ❌ Upload failed!"
     exit 1
 fi
 
-# Verify upload by downloading back and comparing checksum
-echo ""
-echo "Step 4/5: Verifying upload integrity..."
+# Verify upload
 VERIFY_TMP=$(mktemp)
 trap "rm -f '$VERIFY_TMP'" EXIT
 if curl -s -o "$VERIFY_TMP" \
@@ -179,62 +202,33 @@ if curl -s -o "$VERIFY_TMP" \
      "ftp://$IP/tmp/sn110.chk"; then
     VERIFY_SIZE=$(wc -c < "$VERIFY_TMP" | tr -d ' ')
     if [ "$VERIFY_SIZE" != "$CHK_SIZE" ]; then
-        echo "  ❌ Size mismatch: uploaded $CHK_SIZE bytes, device has $VERIFY_SIZE bytes"
-        echo "     The FTP transfer may have corrupted the file."
+        echo "  ❌ Size mismatch: uploaded $CHK_SIZE, device has $VERIFY_SIZE"
         exit 1
     fi
     if cmp -s "$CUSTOM_CHK" "$VERIFY_TMP"; then
         echo "  ✅ Upload verified (byte-for-byte match)"
     else
-        echo "  ❌ Upload verification failed: file on device differs from local copy!"
-        echo "     The FTP transfer corrupted the file. Do NOT flash."
+        echo "  ❌ Upload corrupted! Do NOT flash."
         exit 1
     fi
 else
-    echo "  ⚠️  Could not download file back for verification — proceeding with caution"
+    echo "  ⚠️  Could not verify upload — proceeding with caution"
 fi
 
-# ── Trigger flash update ────────────────────────────────────────────
+# ── Trigger Phase 2: flash ──────────────────────────────────────────
 #
-# Upload a script that runs the standard Strand flash update flow:
-#   1. Validate checksum (nodecfg checksum)
-#   2. Erase flash partition (eflash)
-#   3. Write image to flash (wflash)
-#   4. Verify write (vflash)
-#   5. Reboot
-#
-# We use the /etc/rc install trigger mechanism to run it.
+# Create the gate file (/tmp/swflash.sh) so swinstal.sh enters Phase 2,
+# then re-trigger. Phase 2 runs: nodecfg kill all → flashsw.sh
+# (checksum → erase → write → verify → reboot).
 
 echo ""
-echo "Step 5/5: Triggering flash update..."
+echo "Step 4/4: Triggering flash (factory swinstal.sh Phase 2)..."
 
-FLASH_SCRIPT='echo sn110: Flash update starting...
-rm /tmp/install.arm
-if exists /usr/bin/sn110lcd /usr/bin/sn110lcd /dev/lcd0 usermsg Flashing firmware. DO_NOT_POWER_OFF!
-echo sn110: Validating checksum...
-nodecfg checksum /tmp/sn110.chk
-if !ok goto FlashFail
-echo sn110: Erasing flash...
-eflash /dev/blk5
-echo sn110: Verifying erase...
-vflash . /dev/blk5
-if !ok goto FlashFail
-echo sn110: Writing flash...
-wflash /tmp/sn110.chk /dev/blk5
-echo sn110: Verifying write...
-vflash /tmp/sn110.chk /dev/blk5
-if !ok goto FlashFail
-echo sn110: Flash complete! Rebooting...
-if exists /usr/bin/sn110lcd /usr/bin/sn110lcd /dev/lcd0 usermsg Flash_complete! Rebooting...
-sleep 2
-/bin/sh /cgi-bin/reboot.cgi
-goto End
-FlashFail:
-echo sn110: *** FLASH FAILED — aborting, do NOT reboot ***
-if exists /usr/bin/sn110lcd /usr/bin/sn110lcd /dev/lcd0 usermsg FLASH_FAILED! See_console.
-End:'
+echo "gate" | curl -s -T - \
+     -u "$FTP_USER:$FTP_PASS" \
+     "ftp://$IP/tmp/swflash.sh"
 
-printf '%s\n' "$FLASH_SCRIPT" | curl -s -T - \
+printf '/bin/sh /usr/bin/swinstal.sh\n' | curl -s -T - \
      -u "$FTP_USER:$FTP_PASS" \
      "ftp://$IP/tmp/install.sh"
 
@@ -250,16 +244,15 @@ echo ""
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 echo "  ⚠️  DO NOT power off the device during flashing!"
 echo ""
-echo "  The device is now:"
+echo "  The factory flashsw.sh is now running on the device:"
 echo "    1. Validating the firmware image checksum"
 echo "    2. Erasing the flash partition"
 echo "    3. Writing the new firmware to flash"
 echo "    4. Verifying the write"
 echo "    5. Rebooting"
 echo ""
-echo "  This takes about 30-60 seconds. The device LCD will"
-echo "  show status messages. After reboot, the open firmware"
-echo "  will be running permanently."
+echo "  This takes about 30-60 seconds. The LCD will show"
+echo "  'Operating Software installing. Please wait...'"
 echo ""
 echo "  To verify after reboot: telnet $IP"
 echo "  To restore original firmware: ./tools/restore.sh $IP"

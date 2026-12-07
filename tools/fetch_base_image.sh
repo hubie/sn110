@@ -14,6 +14,12 @@
 # The downloaded file is saved to dump/official-firmware/sn110-2_6_11.chk
 # and verified against a known SHA-256 hash.
 #
+# ⚠️  Not used as an install base. Boards dated 2004 ship with v2.10.5, and
+# whether the 2003 v2.6.11 kernel runs on them is untested. install.sh and
+# restore.sh default to sn110-2_10_5.chk (extracted from a flash dump with
+# tools/extract_chk.py) and refuse an image whose kernel is older than the
+# device's. Keep this download for reference and analysis.
+#
 # Copyright (c) 2026 SN110 Open Firmware Contributors
 # SPDX-License-Identifier: MIT
 
@@ -116,4 +122,6 @@ echo "  ✅ Size verified ($ACTUAL_SIZE bytes)"
 echo ""
 echo "✅ Base image saved to: $OUTPUT_FILE"
 echo ""
-echo "You can now run:  ./tools/install.sh <device-ip>"
+echo "⚠️  Reference only: do NOT use this as an install base on a board running"
+echo "   newer firmware (check with: python3 tools/make_chk.py --check-device <ip>"
+echo "   --base $OUTPUT_FILE)."

@@ -2,7 +2,9 @@
 """
 SN110 Web UI Deploy Script
 
-Uploads the CGI binary and shell scripts to an SN110 device.
+Uploads the CGI binary and shell scripts to an SN110 device's RAM
+filesystem for testing. Changes are lost on reboot; to install the web UI
+permanently, use tools/install.sh (it packs the web UI into the flash image).
 Uses FTP (active mode) to stage files in /tmp/, then telnet to
 copy them to their final locations with the shell `cp` command.
 
@@ -81,7 +83,7 @@ def main():
         ftp.storbinary("STOR /tmp/cgi_config", f)
     print(f"  cgi_config ({bflt_size} bytes) -> /tmp/")
 
-    for name in ["cfgget.cgi", "cfgpost.cgi", "fwget.cgi", "fwpost.cgi", "index.html"]:
+    for name in ["cfgget.cgi", "cfgpost.cgi", "fwget.cgi", "ifupdly.sh", "index.html"]:
         path = f"tools/web/{name}"
         with open(path, "rb") as f:
             ftp.storbinary(f"STOR /tmp/{name}", f)
@@ -101,15 +103,16 @@ def main():
     telnet_cmd(tn, "rm /cgi-bin/cfg2html", 0.5)
     telnet_cmd(tn, "rm /cgi-bin/html2cfg", 0.5)
     # Remove any previous empty install
-    telnet_cmd(tn, "rm /usr/bin/cgi_config", 0.5)
+    telnet_cmd(tn, "rm /cgi-bin/cgi_config", 0.5)
+    telnet_cmd(tn, "rm /usr/bin/cgi_config", 0.5)   # location used by older builds
 
     # Copy files to final locations
     for src, dst in [
-        ("/tmp/cgi_config", "/usr/bin/cgi_config"),
+        ("/tmp/cgi_config", "/cgi-bin/cgi_config"),
         ("/tmp/cfgget.cgi", "/cgi-bin/cfgget.cgi"),
         ("/tmp/cfgpost.cgi", "/cgi-bin/cfgpost.cgi"),
         ("/tmp/fwget.cgi", "/cgi-bin/fwget.cgi"),
-        ("/tmp/fwpost.cgi", "/cgi-bin/fwpost.cgi"),
+        ("/tmp/ifupdly.sh", "/etc/ifupdly.sh"),
         ("/tmp/index.html", "/index.html"),
     ]:
         r = telnet_cmd(tn, f"cp {src} {dst}")
@@ -118,7 +121,7 @@ def main():
         print(f"  {src} -> {dst}")
 
     # Verify
-    r = telnet_cmd(tn, "ls -l /usr/bin/cgi_config")
+    r = telnet_cmd(tn, "ls -l /cgi-bin/cgi_config")
     if f"{bflt_size}" in r:
         print(f"\n  Binary verified: {bflt_size} bytes")
     else:

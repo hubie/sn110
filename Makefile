@@ -405,21 +405,11 @@ deploy-ram: $(TARGET_BFLT)
 deploy-web: build/cgi_config.bflt
 	python3 tools/deploy_web.py $(IP)
 
-deploy-flash: $(TARGET_BFLT)
-	@echo "⚠️  WARNING: This will permanently modify the device firmware!"
-	@echo "Have you read SAFETY.md? Have you tested with deploy-ram first?"
-	@echo "Press Ctrl-C to abort, or Enter to continue..."
+deploy-flash: $(TARGET_BFLT) build/cgi_config.bflt
+	@echo "⚠️  This permanently installs the firmware (daemon + web UI) to flash."
+	@echo "Have you tested it with deploy-ram first? Press Ctrl-C to abort, Enter to continue..."
 	@read _confirm
-	@echo "Uploading install files to $(IP)..."
-	curl -T tools/install.sh -u $(FTP_USER):$(FTP_PASS) ftp://$(IP)/tmp/install.sh
-	curl -T $(TARGET_BFLT) -u $(FTP_USER):$(FTP_PASS) ftp://$(IP)/tmp/$(TARGET)
-	curl -T tools/install-trigger -u $(FTP_USER):$(FTP_PASS) ftp://$(IP)/tmp/install.arm
-	@echo ""
-	@echo "Install triggered. The device will:"
-	@echo "  1. Detect /tmp/install.arm within 10 seconds"
-	@echo "  2. Run /tmp/install.sh"
-	@echo "  3. Replace /usr/bin/lxnetdmx with the new binary"
-	@echo "  4. Reboot"
+	./tools/install.sh $(IP)
 
 # ==============================================================================
 # Backup & Recovery
