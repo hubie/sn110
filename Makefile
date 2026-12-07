@@ -1,5 +1,5 @@
-# Placeholder Makefile for SN110 Open Firmware
-# Cross-compilation toolchain must be set up first (see PLAN.md Phase 1a)
+# Makefile for SN110 Open Firmware
+# Device builds run in Docker: make docker-bflt docker-cgi-bflt (see README.md)
 
 # --- Toolchain Configuration ---
 # For device bFLT binary (future: full uClinux toolchain)

@@ -32,7 +32,6 @@ The SN110 contains:
 ```
 sn110-firmware/
 ├── README.md           # This file
-├── PLAN.md             # Detailed implementation plan
 ├── SAFETY.md           # Recovery procedures and brick prevention
 ├── LICENSE             # Open-source license
 ├── Makefile            # Cross-compilation build system
@@ -57,7 +56,7 @@ sn110-firmware/
 - ARM7 cross-compilation toolchain with bFLT support
 - `elf2flt` utility for ELF → bFLT conversion
 
-See [PLAN.md](PLAN.md) for detailed toolchain setup instructions.
+Device builds run in Docker: `make docker-bflt docker-cgi-bflt`.
 
 ### Quick Build
 
