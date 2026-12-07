@@ -424,6 +424,43 @@ static void test_artnet_sync(void) {
     assert(!artnet_sync_tick(&s, 100 + 9000));
 }
 
+static void test_config_artnet_universe(void) {
+    node_config_t c, l;
+    const char *path = "/tmp/sn110_test_artnet_cfg.cfg";
+    FILE *f;
+
+    config_defaults(&c);
+    assert(c.ports[0].artnet_universe == 0 && c.ports[1].artnet_universe == 1);
+
+    c.ports[0].artnet_universe = 0;
+    c.ports[1].artnet_universe = ARTNET_PA(2, 3, 4);
+    c.ports[0].universe = 7;
+    remove(path);
+    assert(config_save(path, &c) == 0);
+    assert(config_load(path, &l) == 0);
+    assert(l.ports[0].artnet_universe == 0);
+    assert(l.ports[1].artnet_universe == ARTNET_PA(2, 3, 4));
+    assert(l.ports[0].universe == 7);                  /* sACN kept separately */
+
+    /* Out-of-range values in the file are clamped */
+    f = fopen(path, "w");
+    assert(f != NULL);
+    fprintf(f, "artnet_universe_0 = 40000\nartnet_universe_1 = -5\n");
+    fclose(f);
+    assert(config_load(path, &l) == 0);
+    assert(l.ports[0].artnet_universe == 32767 && l.ports[1].artnet_universe == 0);
+    remove(path);
+}
+
+static void test_cgi_parse_artnet_universe(void) {
+    node_config_t cfg;
+    config_defaults(&cfg);
+    parse_formdata("port0_artnet=0&port1_artnet=40000&port0_universe=0", &cfg);
+    assert(cfg.ports[0].artnet_universe == 0);         /* 0 is valid for Art-Net */
+    assert(cfg.ports[1].artnet_universe == 32767);
+    assert(cfg.ports[0].universe == 1);                /* sACN still 1-63999 */
+}
+
 static void test_artnet_subscribers(void) {
     static artnet_subs_t t;
     artnet_poll_reply_t r;
@@ -1403,6 +1440,8 @@ int main(void) {
     TEST(artnet_merge_sequence);
     TEST(artnet_sync);
     TEST(artnet_subscribers);
+    TEST(config_artnet_universe);
+    TEST(cgi_parse_artnet_universe);
 
     printf("\nShowNet:\n");
     TEST(shownet_constants);

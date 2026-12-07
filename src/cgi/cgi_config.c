@@ -137,6 +137,18 @@ static void emit_nav(const char *current_page)
     printf("</div>\n");
 }
 
+/* Art-Net Port-Address field, with its Net / Sub-Net / Universe breakdown */
+static void emit_artnet_address_row(int port, unsigned pa)
+{
+    printf("<div class=\"row\"><label>Art-Net address</label>"
+           "<input type=\"number\" name=\"port%d_artnet\" value=\"%u\" min=\"0\" max=\"32767\"></div>\n",
+           port, pa);
+    printf("<p class=\"note\">0-32767. %u = Net %u, Sub-Net %u, Universe %u "
+           "(Net:Sub:Uni %u:%u:%u)</p>\n",
+           pa, (pa >> 8) & 0x7F, (pa >> 4) & 0x0F, pa & 0x0F,
+           (pa >> 8) & 0x7F, (pa >> 4) & 0x0F, pa & 0x0F);
+}
+
 static void emit_html_form(const node_config_t *cfg)
 {
     emit_header(cfg, "Configuration");
@@ -211,9 +223,10 @@ static void emit_html_form(const node_config_t *cfg)
            cfg->ports[0].mode == DMX_MODE_RX ? " checked" : "",
            cfg->ports[0].mode == DMX_MODE_OFF ? " checked" : "");
 
-    printf("<div class=\"row\"><label>Universe</label>"
+    printf("<div class=\"row\"><label>sACN universe</label>"
            "<input type=\"number\" name=\"port0_universe\" value=\"%d\" min=\"1\" max=\"63999\"></div>\n",
            cfg->ports[0].universe);
+    emit_artnet_address_row(0, cfg->ports[0].artnet_universe);
 
     printf("<div class=\"row\"><label>Label</label>"
            "<input type=\"text\" name=\"port0_label\" value=\"");
@@ -239,9 +252,10 @@ static void emit_html_form(const node_config_t *cfg)
            cfg->ports[1].mode == DMX_MODE_RX ? " checked" : "",
            cfg->ports[1].mode == DMX_MODE_OFF ? " checked" : "");
 
-    printf("<div class=\"row\"><label>Universe</label>"
+    printf("<div class=\"row\"><label>sACN universe</label>"
            "<input type=\"number\" name=\"port1_universe\" value=\"%d\" min=\"1\" max=\"63999\"></div>\n",
            cfg->ports[1].universe);
+    emit_artnet_address_row(1, cfg->ports[1].artnet_universe);
 
     printf("<div class=\"row\"><label>Label</label>"
            "<input type=\"text\" name=\"port1_label\" value=\"");

@@ -111,6 +111,10 @@ static void parse_formdata(const char *body, node_config_t *cfg)
             cfg->ports[0].universe = _clamp(atoi(val), 1, 63999);
         else if (strcmp(key, "port1_universe") == 0)
             cfg->ports[1].universe = _clamp(atoi(val), 1, 63999);
+        else if (strcmp(key, "port0_artnet") == 0)
+            cfg->ports[0].artnet_universe = _clamp(atoi(val), 0, 32767);
+        else if (strcmp(key, "port1_artnet") == 0)
+            cfg->ports[1].artnet_universe = _clamp(atoi(val), 0, 32767);
         else if (strcmp(key, "port0_label") == 0) {
             strncpy(cfg->ports[0].label, val, 8);
             cfg->ports[0].label[8] = '\0';

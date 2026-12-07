@@ -34,7 +34,8 @@ typedef struct {
     /* Per-port state */
     struct {
         int      mode;            /* DMX_MODE_OFF / TX / RX */
-        uint16_t universe;        /* 1-based */
+        uint16_t universe;        /* sACN universe, or Art-Net Port-Address */
+        int      artnet;          /* 1 = show as Art-Net address ("A0") */
         int      live;            /* 1 = actively receiving/sending data */
         int      held;            /* 1 = source lost, holding last values (TX ports only) */
         uint32_t hold_remaining_ms; /* ms until hold expires (0 if not held; TX ports only) */

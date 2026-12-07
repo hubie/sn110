@@ -25,6 +25,7 @@ struct ifreq {
     char ifr_name[IFNAMSIZ];
     union {
         struct sockaddr ifr_addr;
+        struct sockaddr ifr_hwaddr;   /* SIOCGIFHWADDR: sa_data = MAC */
         short           ifr_flags;
         char            ifr_pad[24];  /* ensure struct is large enough */
     };

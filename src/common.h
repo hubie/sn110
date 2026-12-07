@@ -79,7 +79,8 @@ typedef struct {
 typedef struct {
     int      mode;            /* DMX_MODE_* */
     int      protocol;        /* PROTO_* — which protocol feeds this port */
-    uint16_t universe;        /* Universe number (1-based for sACN, 0-based for Art-Net) */
+    uint16_t universe;        /* sACN universe (1-63999); also used by ShowNet */
+    uint16_t artnet_universe; /* Art-Net 15-bit Port-Address (0-32767) */
     char     label[9];        /* 8-char label + null */
 } port_config_t;
 

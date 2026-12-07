@@ -341,8 +341,13 @@ int artnet_init(void)
         return -1;
     }
 
-    /* Non-blocking: select() is broken for UDP on Linux 2.0/uClinux */
-    ioctl(sock, 0x5421, &one); /* FIONBIO */
+    /* Non-blocking: select() is broken for UDP on Linux 2.0/uClinux.
+     * 0x5421 is Linux's FIONBIO; host builds (macOS) use their own value. */
+#ifdef HOST_BUILD
+    ioctl(sock, FIONBIO, &one);
+#else
+    ioctl(sock, 0x5421, &one);
+#endif
 
     LOG("listening on port %d", ARTNET_PORT);
     return sock;

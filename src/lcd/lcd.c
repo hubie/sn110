@@ -9,7 +9,7 @@
  * Normal layout (16 chars × 4 rows):
  *   Line 0: Hostname (or IP if no hostname)
  *   Line 1: IP/MAC carousel ~10s (or MAC only if no hostname)
- *   Line 2: ↑U1      ↑U2     (direction + universe, left/right split)
+ *   Line 2: ↑U1      ↑U2     (direction + sACN universe, or "A" + Art-Net address)
  *   Line 3: LIVE     HLD 4:59 (port state, left/right split)
  *
  * Copyright (c) 2026 SN110 Open Firmware Contributors
@@ -204,8 +204,9 @@ static void render_line2(const lcd_state_t *state)
         } else {
             char arrow = (state->port[i].mode == DMX_MODE_TX)
                          ? GLYPH_TX : GLYPH_RX;
-            snprintf(half[i], sizeof(half[i]), "%cU%u",
-                     arrow, (unsigned)state->port[i].universe);
+            snprintf(half[i], sizeof(half[i]), "%c%c%u",
+                     arrow, state->port[i].artnet ? 'A' : 'U',
+                     (unsigned)state->port[i].universe);
         }
     }
 
