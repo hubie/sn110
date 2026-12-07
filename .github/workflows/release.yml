@@ -1,0 +1,74 @@
+name: Release
+
+# Builds the device programs in the Docker toolchain, runs the tests, and
+# packs the field-install bundle (tools/make_release.sh).
+#
+#   Pull request / manual run: the bundle is kept as a workflow artifact.
+#   Tag v*: the bundle is also published as a GitHub release.
+#     The tag must match FW_VERSION in src/common.h (v0.3.0 ↔ "0.3.0").
+
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'tools/**'
+      - 'tests/**'
+      - 'docker/**'
+      - 'Makefile'
+      - '.github/workflows/release.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Host tests
+        run: make test
+
+      - name: Install tool tests
+        run: make test-tools
+
+      - name: ARM tests (QEMU)
+        run: make docker-test
+
+      - name: Build device programs
+        run: make docker-bflt docker-cgi-bflt docker-flashread-bflt
+
+      - name: Pack the bundle
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            ./tools/make_release.sh "$GITHUB_REF_NAME"
+          else
+            ./tools/make_release.sh
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sn110-open-firmware
+          path: dist/
+
+      - name: Publish the release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/*.tar.gz dist/SHA256SUMS \
+            --title "SN110 Open Firmware $GITHUB_REF_NAME" \
+            --generate-notes \
+            --notes-file - <<'NOTES'
+          ## Install
+
+          1. Download `sn110-open-firmware-*.tar.gz` below and unpack it.
+          2. In the unpacked folder, run `./tools/install.sh <node-ip>`.
+
+          You need bash, python3, curl and ping (macOS or Linux). No Docker,
+          compiler or soldering. See `INSTALL.txt` in the bundle and the
+          [installation guide](https://hubie.github.io/sn110/getting-started/deploying/).
+          NOTES
