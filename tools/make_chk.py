@@ -610,6 +610,22 @@ def build_chk(base, fs_offset, gz_end, fs_bytes):
     return bytes(image), checksum
 
 
+# Strand images the open firmware has been tested on, by SHA-256 of the
+# whole .chk file. install.sh refuses any other base unless
+# ALLOW_UNTESTED_BASE=1. Add an entry only after a full install on real
+# hardware works (boot, LCD, web page, DMX in and out).
+TESTED_BASES = {
+    '1913fb021332c8d11ba54ab277d12ace401853f08f9d42a5337d74485fab2065':
+        'Strand v2.10.5 (kernel #257, 24 Nov 2004), tested 2026-12-07',
+}
+
+
+def tested_base(data):
+    """Return the TESTED_BASES description for this image, or None."""
+    import hashlib
+    return TESTED_BASES.get(hashlib.sha256(data).hexdigest())
+
+
 def verify_chk(data):
     """Verify a .chk file's checksum."""
     stored = struct.unpack('<I', data[:4])[0]
@@ -637,10 +653,24 @@ def main():
                         help='Only verify the base .chk checksum, then exit')
     parser.add_argument('--info', action='store_true',
                         help='Print the base image kernel version, layout and checksum, then exit')
+    parser.add_argument('--check-tested', action='store_true',
+                        help='Exit 0 if the base is a Strand image the firmware has been '
+                             'tested on, 1 if not')
     parser.add_argument('--check-device', metavar='IP',
                         help='Exit non-zero if the base image kernel is older than the '
                              'kernel running on the device at IP')
     args = parser.parse_args()
+
+    if args.check_tested:
+        with open(args.base, 'rb') as f:
+            data = f.read()
+        desc = tested_base(data)
+        if desc:
+            print(f"  ✅ Tested base: {desc}")
+            sys.exit(0)
+        print(f"  ⚠️  Untested base: {kernel_version(data)[0] or 'unknown kernel'}")
+        print("     SN110 Open Firmware has not been tested on this Strand version.")
+        sys.exit(1)
 
     if args.check_device:
         sys.exit(0 if check_device(args.check_device, args.base) else 1)

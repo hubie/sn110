@@ -89,6 +89,23 @@ directly, not through `/dev/blk3` and `/dev/blk5`: on this kernel, reading
 the block devices keeps both banks (about 3.9 MB) in the node's 14 MB of
 RAM, and the node then runs short of memory.
 
+### Tested Strand Versions
+
+The open firmware uses Strand's kernel drivers (DMX, LCD) and boot scripts,
+so it only runs on Strand versions it has been tested on:
+
+| Strand version | Status |
+|----------------|--------|
+| v2.10.5 (kernel #257, 24 Nov 2004) | ✅ Tested |
+| v2.6.11 (kernel #27, 5 Sep 2003) | ⚠️ Not tested. The image builds and the boot-script changes apply, but it has not run on hardware. |
+
+`install.sh` refuses a base that is not on the tested list (the list is
+`TESTED_BASES` in `tools/make_chk.py`, by SHA-256 of the image). To try an
+untested version anyway, run it with `ALLOW_UNTESTED_BASE=1`. The plan then
+shows a warning before you confirm. If it works, please report it so it can
+be added to the list. `restore.sh` is not limited by this list: it only puts
+Strand's own firmware back.
+
 !!! danger "The base must match the firmware your board runs"
     The base image's kernel must be **at least as new as the kernel on the
     node**. An older kernel may not support the board, and the bootloader
@@ -145,8 +162,8 @@ This is the same mechanism Strand used for official firmware updates.
 The script:
 
 1. Reads the Strand base image from the node (see above). This only reads.
-2. Builds the new image and checks it, including its kernel against the
-   node's.
+2. Builds the new image and checks it: its kernel against the node's, and
+   the Strand version against the [tested list](#tested-strand-versions).
 3. If the main bank already holds exactly this image, it says so and stops.
    Running the script again is safe.
 4. Shows what it will do and asks you to type `yes`:
@@ -174,6 +191,7 @@ After the reboot, the open firmware runs permanently.
 | `DRY_RUN=1` | Do steps 1 to 4 and show the plan, but do not flash |
 | `YES=1` | Do not ask before flashing (for scripts). Without a terminal and without `YES=1`, nothing is flashed. |
 | `BASE_CHK=<file>` | Build on this Strand image instead of reading the node |
+| `ALLOW_UNTESTED_BASE=1` | Allow a Strand version that is not on the [tested list](#tested-strand-versions) |
 
 !!! danger "Do not switch off the node while it flashes"
     The update erases and rewrites the main bank. If power is lost
