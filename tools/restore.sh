@@ -5,15 +5,21 @@
 # flashing the official .chk image to the device.
 #
 # Usage: ./tools/restore.sh [ip_address]
+#        YES=1 ./tools/restore.sh <ip>   do not ask before flashing
 #        Default IP: 192.168.0.71
+#
+# Writes the MAIN bank only; the BACKUP bank is never written. Safe to run
+# again: if the main bank already holds Strand firmware, nothing changes.
 #
 # This drives the factory's own two-phase install protocol (swinstal.sh
 # + flashsw.sh) to flash the original .chk image back to the device.
 # Changes persist across power cycles.
 #
-# By default the Strand image is read from the device itself
-# (tools/fetch_device_base.py; the backup bank normally holds the factory
-# image). Set ORIGINAL_CHK=<file.chk> to use an image you already have. Before flashing, the device's /proc/version is
+# By default the Strand image comes from the node itself
+# (tools/fetch_device_base.py): the Strand firmware the current install was
+# built on, from the saved copy in ~/.sn110/bases/<mac>/ or the backup bank.
+# Set ORIGINAL_CHK=<file.chk> to use an image you already have. Before
+# flashing, the device's /proc/version is
 # checked over telnet: as a precaution, an image with an older kernel than
 # the device's is refused.
 #
@@ -33,6 +39,7 @@ else
     FETCH_BASE=1
     ORIGINAL_CHK="build/device-base.chk"
 fi
+STATUS="build/node-status.txt"
 FTP_USER="anonymous"
 FTP_PASS="anonymous"
 
@@ -74,10 +81,17 @@ echo "  ✅ Device reachable"
 if [ "$FETCH_BASE" = 1 ]; then
     echo ""
     echo "Reading the base firmware from the device..."
-    if ! python3 tools/fetch_device_base.py "$IP" --output "$ORIGINAL_CHK"; then
-        echo "  ❌ Could not get a base image from the device."
+    rm -f "$STATUS"
+    if ! python3 tools/fetch_device_base.py "$IP" --output "$ORIGINAL_CHK" --status "$STATUS"; then
+        echo "  ❌ Could not get a Strand image for this node."
         echo "     To use an image you already have:  ORIGINAL_CHK=<file.chk> $0 $IP"
         exit 1
+    fi
+    . "$STATUS"
+    if [ "$NODE_MAIN_KIND" = strand ]; then
+        echo ""
+        echo "✅ The node's main bank already holds $NODE_MAIN_DESC. Nothing to do."
+        exit 0
     fi
 fi
 
@@ -99,6 +113,41 @@ if ! python3 tools/make_chk.py --base "$ORIGINAL_CHK" --check-device "$IP"; then
     echo "  ❌ Refusing to flash (see above)."
     exit 1
 fi
+
+echo ""
+echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+echo "  This will:"
+if [ "$FETCH_BASE" = 1 ]; then
+    echo "    • write $NODE_BASE_DESC to the node's MAIN bank"
+    echo "      replacing: $NODE_MAIN_DESC"
+else
+    echo "    • write $ORIGINAL_CHK to the node's MAIN bank"
+fi
+echo "    • leave the BACKUP bank unchanged${NODE_BACKUP_DESC:+ ($NODE_BACKUP_DESC)}"
+echo "    • leave the node's settings unchanged"
+echo "    • reboot the node (about a minute; do not switch it off)"
+echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+
+# ── Confirm ─────────────────────────────────────────────────────────
+# Set YES=1 to skip the question (for scripts). Without a terminal and
+# without YES=1, nothing is flashed.
+confirm() {
+    if [ "${YES:-0}" = 1 ]; then
+        return 0
+    fi
+    if [ ! -t 0 ] && [ ! -e /dev/tty ]; then
+        echo "  No terminal to ask on. Run with YES=1 to continue without asking."
+        exit 1
+    fi
+    printf '  Type "yes" to continue: '
+    { read -r answer < /dev/tty; } 2>/dev/null || answer=""
+    if [ "$answer" != "yes" ]; then
+        echo "  Stopped. Nothing was changed."
+        exit 1
+    fi
+}
+
+confirm
 
 # ── Flash using factory install mechanism ──────────────────────────
 #

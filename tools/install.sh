@@ -6,7 +6,11 @@
 #
 # Usage: ./tools/install.sh [ip_address]
 #        DRY_RUN=1 ./tools/install.sh <ip>   build and check only, do not flash
+#        YES=1 ./tools/install.sh <ip>       do not ask before flashing
 #        Default IP: 192.168.0.71
+#
+# Safe to run again: if the node already runs exactly this image, the
+# script says so and changes nothing.
 #
 # How it works:
 #
@@ -24,11 +28,16 @@
 #
 #   After reboot, the device runs our firmware permanently.
 #
+#   The node has two firmware banks. The MAIN bank holds the firmware it
+#   boots; installs write only there. The BACKUP bank holds a spare copy
+#   (normally the factory firmware) and is never written.
+#
 #   Strand's original .chk image is the base (for the kernel and other
-#   filesystem contents). By default it is read from the device itself
-#   (tools/fetch_device_base.py: a read-only CGI in RAM serves the firmware
-#   banks over HTTP), so no JTAG dump is needed. To use an image you
-#   already have, set BASE_CHK=<file.chk>.
+#   filesystem contents). By default it is read from the node itself
+#   (tools/fetch_device_base.py), so no JTAG dump is needed. A copy of every
+#   Strand image found is kept in ~/.sn110/bases/<mac>/, so a reinstall
+#   builds on the same Strand firmware as the first install. To use an
+#   image you already have, set BASE_CHK=<file.chk>.
 #
 #   As a precaution, the base kernel must be at least as new as the device's
 #   (an older kernel may not support newer boards, and the bootloader would
@@ -55,8 +64,8 @@ else
     BASE_CHK="build/device-base.chk"
 fi
 CUSTOM_CHK="build/sn110-custom.chk"
-BACKUP_DIR="dump/firmware/usr/bin"
-BACKUP_FILE="$BACKUP_DIR/lxnetdmx"
+MAIN_BANK="build/node-main-bank.bin"
+STATUS="build/node-status.txt"
 FTP_USER="anonymous"
 FTP_PASS="anonymous"
 
@@ -119,27 +128,14 @@ echo "  ✅ Device reachable"
 if [ "$FETCH_BASE" = 1 ]; then
     echo ""
     echo "Reading the base firmware from the device..."
-    if ! python3 tools/fetch_device_base.py "$IP" --output "$BASE_CHK"; then
+    rm -f "$MAIN_BANK" "$STATUS"
+    if ! python3 tools/fetch_device_base.py "$IP" --output "$BASE_CHK" \
+            --main-bank-out "$MAIN_BANK" --status "$STATUS"; then
         echo "  ❌ Could not get a base image from the device."
         echo "     To use an image you already have:  BASE_CHK=<file.chk> $0 $IP"
         exit 1
     fi
-fi
-
-# ── Backup original firmware (local copy) ───────────────────────────
-
-echo ""
-if [ -f "$BACKUP_FILE" ]; then
-    echo "✅ Local backup already exists: $BACKUP_FILE"
-else
-    echo "Downloading original firmware binary as backup..."
-    mkdir -p "$BACKUP_DIR"
-    if curl -s -o "$BACKUP_FILE" "ftp://$FTP_USER:$FTP_PASS@$IP/usr/bin/lxnetdmx"; then
-        DL_SIZE=$(wc -c < "$BACKUP_FILE" | tr -d ' ')
-        echo "  ✅ Downloaded $DL_SIZE bytes → $BACKUP_FILE"
-    else
-        echo "  ⚠️  Download failed — proceeding without local backup"
-    fi
+    . "$STATUS"
 fi
 
 # ── Build custom .chk image ─────────────────────────────────────────
@@ -166,11 +162,66 @@ if ! python3 tools/make_chk.py --base "$CUSTOM_CHK" --check-device "$IP"; then
     exit 1
 fi
 
+# ── Already installed? ──────────────────────────────────────────────
+
+if [ "$FETCH_BASE" = 1 ] && python3 - "$MAIN_BANK" "$CUSTOM_CHK" <<'PY'
+import sys
+bank = open(sys.argv[1], 'rb').read()
+image = open(sys.argv[2], 'rb').read()
+same = bank[:len(image)] == image and bank[len(image):].count(0xFF) == len(bank) - len(image)
+sys.exit(0 if same else 1)
+PY
+then
+    echo ""
+    echo "✅ The node's main bank already holds exactly this image. Nothing to do."
+    exit 0
+fi
+
+# ── What will happen ────────────────────────────────────────────────
+
+FW_VERSION=$(cat VERSION 2>/dev/null || sed -n 's/^#define FW_VERSION "\(.*\)"/v\1/p' src/common.h 2>/dev/null)
+echo ""
+echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+echo "  This will:"
+echo "    • write SN110 Open Firmware ${FW_VERSION:-(unknown version)} to the node's"
+echo "      MAIN bank (the firmware it boots)"
+if [ "$FETCH_BASE" = 1 ]; then
+    echo "      replacing: $NODE_MAIN_DESC"
+    echo "      built on:  $NODE_BASE_DESC"
+else
+    echo "      built on:  $BASE_CHK"
+fi
+echo "    • leave the BACKUP bank unchanged${NODE_BACKUP_DESC:+ ($NODE_BACKUP_DESC)}"
+echo "    • leave the node's settings unchanged"
+echo "    • reboot the node (about a minute; do not switch it off)"
+echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+
 if [ "${DRY_RUN:-0}" = 1 ]; then
     echo ""
     echo "DRY_RUN=1: image built and checked ($CUSTOM_CHK). Nothing was flashed."
     exit 0
 fi
+
+# ── Confirm ─────────────────────────────────────────────────────────
+# Set YES=1 to skip the question (for scripts). Without a terminal and
+# without YES=1, nothing is flashed.
+confirm() {
+    if [ "${YES:-0}" = 1 ]; then
+        return 0
+    fi
+    if [ ! -t 0 ] && [ ! -e /dev/tty ]; then
+        echo "  No terminal to ask on. Run with YES=1 to continue without asking."
+        exit 1
+    fi
+    printf '  Type "yes" to continue: '
+    { read -r answer < /dev/tty; } 2>/dev/null || answer=""
+    if [ "$answer" != "yes" ]; then
+        echo "  Stopped. Nothing was changed."
+        exit 1
+    fi
+}
+
+confirm
 
 # ── Flash using factory install mechanism ──────────────────────────
 #
@@ -285,5 +336,5 @@ echo "  This takes about 30-60 seconds. The LCD will show"
 echo "  'Operating Software installing. Please wait...'"
 echo ""
 echo "  To verify after reboot: telnet $IP"
-echo "  To restore original firmware: ./tools/restore.sh $IP"
+echo "  To go back to Strand's firmware: ./tools/restore.sh $IP"
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"

@@ -87,7 +87,7 @@ FUZZ_CC := $(shell \
         echo clang; \
     fi)
 
-.PHONY: flashread-bflt docker-flashread-bflt all clean test test-asan arm-test oabi-daemon bflt oabi-cgi cgi-bflt oabi-probe probe-bflt oabi-lcd-probe lcd-probe-bflt oabi-lcd-partial lcd-partial-bflt oabi-lcd-verify lcd-verify-bflt oabi-netsetup netsetup-bflt docker-build docker-test docker-shell docker-bflt docker-cgi-bflt docker-probe-bflt docker-lcd-probe-bflt docker-lcd-partial-bflt docker-lcd-verify-bflt docker-netsetup-bflt deploy-web fuzz-config fuzz-cgi help
+.PHONY: test-tools flashread-bflt docker-flashread-bflt all clean test test-asan arm-test oabi-daemon bflt oabi-cgi cgi-bflt oabi-probe probe-bflt oabi-lcd-probe lcd-probe-bflt oabi-lcd-partial lcd-partial-bflt oabi-lcd-verify lcd-verify-bflt oabi-netsetup netsetup-bflt docker-build docker-test docker-shell docker-bflt docker-cgi-bflt docker-probe-bflt docker-lcd-probe-bflt docker-lcd-partial-bflt docker-lcd-verify-bflt docker-netsetup-bflt deploy-web fuzz-config fuzz-cgi help
 
 all: $(TARGET_BFLT)
 	@echo "Built $(TARGET_BFLT) ($$(wc -c < $(TARGET_BFLT)) bytes)"
@@ -125,6 +125,9 @@ $(TARGET_BFLT): $(OBJS)
 
 test: build/test_runner
 	./build/test_runner
+
+test-tools:
+	python3 -m unittest discover -s tests -p 'test_*.py'
 
 build/test_runner: $(TEST_SRCS) | build
 	$(HOST_CC) $(HOST_CFLAGS) -o $@ $(TEST_SRCS) $(HOST_LDFLAGS)

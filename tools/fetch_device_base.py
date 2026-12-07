@@ -1,29 +1,45 @@
 #!/usr/bin/env python3
 """
-Fetch the base firmware image from a running SN110 over the network.
+Get the Strand base firmware for a running SN110 over the network.
 
 Usage:
     python3 tools/fetch_device_base.py <node-ip> [--output build/device-base.chk]
+                                       [--main-bank-out FILE] [--status FILE]
                                        [--save-banks DIR]
 
 The custom firmware is built on top of Strand's own kernel and system files,
-which this project does not distribute. This tool reads them from the node
-itself, so no JTAG dump is needed:
+which this project does not distribute. This tool gets them from the node
+itself, so no JTAG dump is needed. It never writes to the node's flash.
 
-  1. Uploads build/flashread.bflt (a 7 KB read-only CGI, built with
-     `make docker-flashread-bflt`) into the node's RAM filesystem.
-  2. Downloads both firmware banks over HTTP
-     (/cgi-bin/flashread.cgi?bank=5 and ?bank=3).
-  3. Removes flashread from the node again (always, also after an error).
-     Nothing on the node's flash is changed. The RAM copy is gone after a
-     reboot anyway.
-  4. Checks each bank (.chk checksum, kernel, firmware version, and whether
-     it is a Strand image or one of ours), and writes the best Strand image:
-     blk5 (the bank the node boots) if it holds Strand firmware, otherwise
-     blk3 (the backup bank, normally the factory image).
+The node has two firmware banks (the docs use these names):
 
-The node's FTP server refuses to serve device files, and its RAM filesystem
-has too little free space for a copy of a bank, hence the CGI.
+    main bank    (/dev/blk5)  the firmware the node boots. Installs and
+                              updates write here.
+    backup bank  (/dev/blk3)  a spare copy. Normally the firmware the unit
+                              left the factory with. Never written by these
+                              tools.
+
+Steps:
+
+  1. Reads the node's MAC address and running kernel over telnet.
+  2. Uploads build/flashread.bflt (a 7 KB read-only CGI) into the node's RAM
+     filesystem, downloads both banks over HTTP, and removes flashread again
+     (always, also after an error).
+  3. Saves every clean Strand image it finds in a local store, one folder per
+     node (~/.sn110/bases/<mac>/, or $SN110_HOME/bases/<mac>/). Files are
+     named by their content and never overwritten.
+  4. Chooses the base:
+       a. The main bank, if it holds Strand firmware: that is what the node
+          runs now.
+       b. Otherwise (the main bank holds SN110 Open Firmware): a saved copy or
+          the backup bank, but only one whose kernel is the kernel the node
+          runs now. This is the Strand firmware the current install was built
+          on, so reinstalling gives the same result every time.
+       c. If neither matches, it stops and explains. It never picks an image
+          with an older kernel than the node runs.
+
+The result is the same every time it runs against the same node, and it
+changes nothing on the node.
 
 Copyright (c) 2026 SN110 Open Firmware Contributors
 SPDX-License-Identifier: MIT
@@ -31,8 +47,10 @@ SPDX-License-Identifier: MIT
 
 import argparse
 import ftplib
-import io
+import hashlib
 import os
+import re
+import shlex
 import socket
 import sys
 import time
@@ -44,9 +62,11 @@ from make_chk import (MAX_CHK_SIZE, find_fs_offset, kernel_version,  # noqa: E40
                       lookup, parse_superblock, verify_chk)
 
 BANK_SIZE = 0x1E0000
+BANKS = (('main', 5), ('backup', 3))     # plain name, /dev/blk number
 FLASHREAD_BFLT = 'build/flashread.bflt'
 FLASHREAD_CGI = 'tools/web/flashread.cgi'
 OUR_MARKER = '/cgi-bin/cgi_config'      # present only in our images
+MAC_RE = re.compile(r'([0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5})')
 
 
 class Telnet:
@@ -86,9 +106,41 @@ class Telnet:
         self.s.close()
 
 
+# ── The node ────────────────────────────────────────────────────────────────
+
+def read_identity(ip):
+    """Return (mac 'aa:bb:..', /proc/version text) from the node."""
+    tn = Telnet(ip)
+    try:
+        ifc = tn.run('/sbin/ifconfig eth0', 1.5)
+        version = tn.run('cat /proc/version', 1.5)
+    finally:
+        tn.close()
+    m = MAC_RE.search(ifc)
+    if not m:
+        raise RuntimeError(f'could not read the MAC address from "/sbin/ifconfig eth0":\n{ifc}')
+    kernel, _ = kernel_version(version)
+    if not kernel:
+        raise RuntimeError(f'could not read the kernel version:\n{version}')
+    return m.group(1).lower(), kernel
+
+
+def ftp_connect(ip, attempts=4):
+    """Open an FTP session. The node's inetd sometimes refuses a connection
+    that comes soon after others (it closes it at once), so try again."""
+    for i in range(attempts):
+        try:
+            ftp = ftplib.FTP(ip, timeout=30)
+            ftp.login('anonymous', 'anonymous')
+            return ftp
+        except (EOFError, ftplib.Error, OSError):
+            if i == attempts - 1:
+                raise
+            time.sleep(3 * (i + 1))
+
+
 def install_flashread(ip):
-    ftp = ftplib.FTP(ip, timeout=30)
-    ftp.login('anonymous', 'anonymous')
+    ftp = ftp_connect(ip)
     ftp.set_pasv(False)
     with open(FLASHREAD_BFLT, 'rb') as f:
         ftp.storbinary('STOR /tmp/flashread', f)
@@ -137,9 +189,10 @@ def read_bank(ip, bank):
     return data
 
 
+# ── Images ──────────────────────────────────────────────────────────────────
+
 def fs_info(image):
     """Return (firmware_version or None, is_ours) from the image's filesystem."""
-    import re
     try:
         fs = zlib.decompressobj(31).decompress(image[find_fs_offset(image):])
     except (zlib.error, SystemExit):
@@ -153,68 +206,202 @@ def fs_info(image):
     return version, ours
 
 
-def analyse(name, bank):
+def trim_bank(bank):
+    """The .chk image in a raw bank: everything up to the 0xFF erase padding."""
     part = bank[:MAX_CHK_SIZE]
-    length = (len(part.rstrip(b'\xff')) + 3) & ~3
-    image = part[:length]
-    info = {'name': name, 'image': image, 'ok': False, 'ours': False,
-            'version': None, 'kernel': None}
-    print(f'  {name}: {length} bytes')
-    if length < 0x2000:
-        print('    empty or erased')
+    return part[:(len(part.rstrip(b'\xff')) + 3) & ~3]
+
+
+def analyse(label, image):
+    """Describe one image. label is shown to the user (e.g. 'main bank')."""
+    info = {'label': label, 'image': image, 'ok': False, 'ours': False,
+            'version': None, 'kernel': None, 'kdate': None, 'kind': 'empty'}
+    if len(image) < 0x2000:
         return info
-    ok, _, _ = verify_chk(image)
-    info['ok'] = ok
-    info['kernel'], _ = kernel_version(image)
+    info['ok'], _, _ = verify_chk(image)
+    info['kernel'], info['kdate'] = kernel_version(image)
     info['version'], info['ours'] = fs_info(image)
-    kind = 'SN110 Open Firmware' if info['ours'] else 'Strand firmware'
-    print(f"    {kind}, v{info['version'] or '?'}, checksum {'valid' if ok else 'INVALID'}")
-    print(f"    kernel: {info['kernel']}")
+    if not info['ok']:
+        info['kind'] = 'invalid'
+    else:
+        info['kind'] = 'ours' if info['ours'] else 'strand'
     return info
 
 
+def describe(info):
+    if info['kind'] == 'empty':
+        return 'empty'
+    if info['kind'] == 'invalid':
+        return 'not a valid firmware image (checksum fails)'
+    name = 'SN110 Open Firmware' if info['ours'] else 'Strand firmware'
+    v = f" v{info['version']}" if info['version'] and not info['ours'] else ''
+    return f'{name}{v}'
+
+
+def is_strand(info):
+    return info['kind'] == 'strand'
+
+
+# ── Local store of Strand images, one folder per node ───────────────────────
+
+def store_dir(mac):
+    home = os.environ.get('SN110_HOME') or os.path.join(os.path.expanduser('~'), '.sn110')
+    return os.path.join(home, 'bases', mac.replace(':', ''))
+
+
+def save_copy(folder, info):
+    """Save a Strand image under a name made from its content. Never overwrites."""
+    digest = hashlib.sha256(info['image']).hexdigest()[:12]
+    path = os.path.join(folder, f"strand-v{info['version'] or 'unknown'}-{digest}.chk")
+    if os.path.exists(path):
+        return path, False
+    os.makedirs(folder, exist_ok=True)
+    tmp = path + '.part'
+    with open(tmp, 'wb') as f:
+        f.write(info['image'])
+    os.replace(tmp, path)
+    return path, True
+
+
+def load_saved(folder):
+    found = []
+    if os.path.isdir(folder):
+        for name in sorted(os.listdir(folder)):
+            if name.endswith('.chk'):
+                with open(os.path.join(folder, name), 'rb') as f:
+                    info = analyse(f'saved copy {name}', f.read())
+                if is_strand(info):
+                    found.append(info)
+    return found
+
+
+def choose_base(main, backup, saved, device_kernel):
+    """Return (chosen_info, reason) or (None, explanation). Pure function."""
+    if is_strand(main):
+        return main, 'the main bank holds Strand firmware: this is what the node runs now'
+
+    candidates = saved + ([backup] if is_strand(backup) else [])
+    same = [c for c in candidates if c['kernel'] == device_kernel]
+    if same:
+        return same[0], ('the main bank holds SN110 Open Firmware; this is the Strand '
+                         'firmware with the kernel the node runs now')
+
+    _, dev_date = kernel_version(device_kernel)
+    newer = [c for c in candidates if c['kdate'] and dev_date and c['kdate'] > dev_date]
+    if newer:
+        best = max(newer, key=lambda c: c['kdate'])
+        return best, ('no copy with the running kernel was found; this one has a NEWER '
+                      'kernel than the node runs')
+
+    lines = [f"The main bank holds {describe(main)}, built on this Strand kernel:",
+             f"    {device_kernel}",
+             'No Strand image with that kernel (or a newer one) was found:']
+    if not saved:
+        lines.append('  - there are no saved copies for this node yet')
+    for c in saved:
+        lines.append(f"  - {c['label']}: kernel {c['kdate']:%Y-%m-%d}" if c['kdate'] else
+                     f"  - {c['label']}: kernel unknown")
+    if is_strand(backup):
+        built = f"{backup['kdate']:%Y-%m-%d}" if backup['kdate'] else 'unknown date'
+        lines.append(f"  - backup bank: Strand v{backup['version'] or '?'}, kernel built {built}")
+        lines.append('    That kernel is not the one the node runs and not newer, so it is not used.')
+    else:
+        lines.append(f"  - backup bank: {describe(backup)}")
+    lines.append('If you have the Strand .chk file the node was installed from, pass it '
+                 'with BASE_CHK=<file> (install) or ORIGINAL_CHK=<file> (restore).')
+    return None, '\n'.join(lines)
+
+
+# ── Main ────────────────────────────────────────────────────────────────────
+
+def write_status(path, values):
+    with open(path, 'w') as f:
+        for k, v in values.items():
+            f.write(f'{k}={shlex.quote(str(v))}\n')
+
+
 def main():
-    p = argparse.ArgumentParser(description='Fetch the base firmware image from a running SN110')
+    p = argparse.ArgumentParser(description='Get the Strand base firmware from a running SN110')
     p.add_argument('ip')
-    p.add_argument('--output', default='build/device-base.chk')
-    p.add_argument('--save-banks', metavar='DIR', help='also save the raw banks here')
+    p.add_argument('--output', default='build/device-base.chk',
+                   help='where to write the chosen base image')
+    p.add_argument('--main-bank-out', metavar='FILE',
+                   help='also write the raw main bank (to check if an image is installed)')
+    p.add_argument('--status', metavar='FILE',
+                   help='write KEY=value lines for the shell scripts')
+    p.add_argument('--save-banks', metavar='DIR', help='also save both raw banks here')
     a = p.parse_args()
 
     if not os.path.exists(FLASHREAD_BFLT):
         print(f'❌ {FLASHREAD_BFLT} not found. Build it first:  make docker-flashread-bflt')
         return 1
 
-    print(f'Reading the firmware banks from {a.ip} (read-only)...')
-    banks = {}
+    print(f'Reading the firmware from {a.ip} (read-only: nothing on the node changes)...')
+    raw = {}
     try:
+        mac, device_kernel = read_identity(a.ip)
+        print(f'  Node MAC:       {mac}')
+        print(f'  Running kernel: {device_kernel}')
         install_flashread(a.ip)
-        for bank in (5, 3):
-            t = time.time()
-            banks[bank] = read_bank(a.ip, bank)
-            print(f'  blk{bank}: {len(banks[bank])} bytes in {time.time() - t:.1f} s')
-    except (OSError, RuntimeError, ftplib.Error) as e:
-        print(f'❌ {e}')
+        try:
+            for name, blk in BANKS:
+                t = time.time()
+                raw[name] = read_bank(a.ip, blk)
+                print(f'  Read the {name} bank in {time.time() - t:.1f} s')
+        finally:
+            remove_flashread(a.ip)
+    except (OSError, RuntimeError, EOFError, ftplib.Error) as e:
+        print(f'❌ Could not read the node: {e or type(e).__name__}')
         return 1
-    finally:
-        remove_flashread(a.ip)
 
     if a.save_banks:
         os.makedirs(a.save_banks, exist_ok=True)
-        for bank, data in banks.items():
-            with open(os.path.join(a.save_banks, f'blk{bank}.bin'), 'wb') as f:
-                f.write(data)
+        for name, blk in BANKS:
+            with open(os.path.join(a.save_banks, f'blk{blk}-{name}.bin'), 'wb') as f:
+                f.write(raw[name])
+    if a.main_bank_out:
+        os.makedirs(os.path.dirname(a.main_bank_out) or '.', exist_ok=True)
+        with open(a.main_bank_out, 'wb') as f:
+            f.write(raw['main'])
 
-    print('Checking the images...')
-    infos = [analyse('blk5', banks[5]), analyse('blk3', banks[3])]
-    chosen = next((i for i in infos if i['ok'] and not i['ours']), None)
+    main_info = analyse('main bank', trim_bank(raw['main']))
+    backup_info = analyse('backup bank', trim_bank(raw['backup']))
+    print(f"  Main bank:   {describe(main_info)}")
+    print(f"  Backup bank: {describe(backup_info)}")
+
+    folder = store_dir(mac)
+    for info in (main_info, backup_info):
+        if is_strand(info):
+            path, created = save_copy(folder, info)
+            info['saved_as'] = path
+            if created:
+                print(f"  Saved a copy of the {info['label']}'s Strand firmware: {path}")
+    saved = [s for s in load_saved(folder)
+             if all(s['image'] != i['image'] for i in (main_info, backup_info))]
+
+    chosen, reason = choose_base(main_info, backup_info, saved, device_kernel)
     if chosen is None:
-        print('❌ Neither bank holds a valid Strand image, so there is no base to build on.')
+        print('❌ No safe base image for this node.')
+        print(reason)
         return 1
 
     os.makedirs(os.path.dirname(a.output) or '.', exist_ok=True)
     with open(a.output, 'wb') as f:
         f.write(chosen['image'])
-    print(f"✅ Base image: {chosen['name']} (Strand v{chosen['version'] or '?'}) → {a.output}")
+    source = chosen['label']
+    if chosen.get('saved_as'):
+        source += f" (copy saved in {chosen['saved_as']})"
+    print(f"✅ Base: Strand v{chosen['version'] or '?'} from the {source}")
+    print(f"   Why: {reason}")
+
+    if a.status:
+        write_status(a.status, {
+            'NODE_MAC': mac,
+            'NODE_MAIN_KIND': main_info['kind'],
+            'NODE_MAIN_DESC': describe(main_info),
+            'NODE_BACKUP_DESC': describe(backup_info),
+            'NODE_BASE_DESC': f"Strand v{chosen['version'] or '?'} from the {chosen['label']}",
+        })
     return 0
 
 
