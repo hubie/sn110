@@ -4,6 +4,10 @@ The SN110 has a 96x32 pixel monochrome LCD panel driven by a custom kernel
 module. The display is organized as 16 characters x 4 rows using the CP437
 character set, with additional pixel-level drawing commands.
 
+The panel connects to the board with a ribbon cable. Its connector is on the
+left edge of the back of the board: see
+[Board Overview](board-overview.md#back-of-the-board).
+
 ## Display Specifications
 
 | Parameter | Value |

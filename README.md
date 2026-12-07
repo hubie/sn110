@@ -1,113 +1,95 @@
-# sn110-firmware — Open-Source Firmware for Strand ShowNet SN110 Nodes
+# SN110 Open Firmware
 
-**Bringing obsolete theatre DMX gateways back to life with modern protocol support.**
+**Give a Strand ShowNet SN110 a second life as a modern sACN DMX node.**
 
-The Strand ShowNet SN110 is a professional DMX-over-Ethernet node from the early 2000s.
-Despite being marketed as "ACN Ready," Strand never shipped ACN support. This project
-provides open-source replacement firmware that adds modern protocol support, turning
-e-waste into functional equipment for theatres, churches, schools, and hobbyists.
+![The SN110 processor board](docs/hardware/img/board-top.jpg)
 
-📖 **Documentation:** the [`docs/`](docs/) folder, also built as a site with MkDocs
-(hardware, firmware internals, recovery, reverse-engineering notes).
+The Strand ShowNet SN110 is a solid, PoE-powered, two-port DMX-over-Ethernet
+node from the early 2000s. Strand marketed it as "ACN Ready" but never shipped
+ACN, and its factory firmware only speaks ShowNet, which modern consoles do
+not use. So working units end up in boxes, or in the bin.
 
-## Status
+This project is open-source replacement firmware that runs on the original
+hardware. Install it and the SN110 becomes an **sACN (E1.31) node** that
+works with today's lighting software, with a web setup page and a live status
+display.
 
-The firmware installs to flash, survives reboots and power cycles, and runs as a
-two-port sACN-to-DMX gateway with a web configuration page and a status display.
+## What you get
 
-| Protocol | Status | Description |
-|----------|--------|-------------|
-| **sACN (E1.31)** | ✅ Working | Primary protocol — ETC Eos, QLC+, most modern systems |
-| **Art-Net** | 🚧 Planned | Widely used alternative, especially for smaller setups |
-| **ShowNet** | 🚧 Planned | Backward compatibility with legacy Strand consoles |
+- 🎛️ **sACN (E1.31) in and out.** Each of the two XLR ports can be a DMX
+  output (network → fixtures) or a DMX input (desk → network), on any
+  universe from 1 to 63999.
+- 🌐 **A web setup page.** Set the IP address (DHCP, static, or DHCP with a
+  static fallback), the protocol, each port's universe and the display. No
+  special software is needed.
+- 📟 **A status display that tells you something.** The front LCD shows the
+  node's address, each port's direction and universe, and whether data is
+  flowing.
+- 💾 **Settings that stick.** The configuration is saved to flash and comes
+  back after a power cut.
+- 🛟 **Safe behaviour when the network drops.** Each output holds its last
+  look for a time that you set, then goes to zero.
+- ↩️ **A way back.** You can reinstall Strand's own firmware at any time.
 
-Tested on one unit: board 220-604-0 dated 16/08/2004, factory firmware v2.10.5.
+![The web setup page](docs/img/web-config.png)
 
-## Hardware
+## Works with
 
-| | |
-|---|---|
-| **CPU** | Digi NS7520 (ARM7TDMI, no MMU), 208-QFP |
-| **RAM** | 16 MB SDRAM |
-| **Flash** | 4 MB Intel TE28F320C3-B: two firmware banks + config sector |
-| **OS** | uClinux (Linux 2.0.38), bFLT v2 binaries, Minix root filesystem in RAM |
-| **Network** | 10/100 Ethernet, powered by PoE (~48 V) |
-| **DMX** | 2 × DMX512 (5-pin XLR), each In or Out |
-| **Display** | 96×32 pixel LCD (16×4 characters) |
-| **Debug** | JTAG on five unpopulated pads next to the CPU |
+Any console or software that sends or receives sACN (E1.31), such as ETC Eos
+or QLC+. If you use it with something else, please tell us how it went.
 
-Units from 2004 often fail because the two electrolytic capacitors in the power
-supply age out: see [Capacitor Replacement](docs/hardware/capacitor-replacement.md).
-For JTAG pads and 3.3 V / GND test points, see
-[JTAG & Test Points](docs/hardware/test-points.md).
+## Coming next
 
-## Building
+- **Art-Net 4** — written and tested on hardware. It is waiting for an OEM
+  code from Artistic Licence.
+- **ShowNet** — so that the node can also talk to legacy Strand consoles.
 
-Builds run in Docker (an ARM cross-compiler plus a bFLT converter):
+## Getting started
 
-```bash
-make docker-bflt docker-cgi-bflt   # daemon + web UI → build/*.bflt
-make test                          # host unit tests
-```
+> ⚠️ This is hobby firmware for a 20-year-old device. Read
+> [SAFETY.md](SAFETY.md) before you install it.
 
-## Installing
-
-> ⚠️ Read [SAFETY.md](SAFETY.md) first.
-
-The installer builds a flash image from a **base firmware image of your own
-unit** and installs it with the device's own Strand installer.
-
-1. **Base image.** Extract it from a JTAG flash dump of a working unit:
-   `python3 tools/extract_chk.py <dump.bin>`, then save it as
-   `dump/official-firmware/sn110-2_10_5.chk`. Strand's firmware is not
-   distributed with this project.
-2. **Install:**
+1. **Check the power supply.** Units from 2004 often fail because two
+   capacitors in the power supply have aged. The
+   [capacitor guide](docs/hardware/capacitor-replacement.md) shows which
+   ones to replace.
+2. **Get a base image from your unit.** The firmware is built on top of
+   Strand's own kernel, which this project does not distribute. At present
+   you extract it from a flash dump made with a J-Link over the board's JTAG
+   pads ([how to](docs/recovery/jtag-recovery.md)). We are looking for an
+   easier way.
+3. **Install over the network**, then open `http://<node-ip>/` to set it up:
 
    ```bash
    ./tools/install.sh <node-ip>
    ```
 
-   The installer refuses an image whose kernel is older than the one the
-   node is running. The node writes the image to flash, checks it, and
-   reboots by itself in about two minutes. Do not power it off meanwhile.
-3. **Configure** at `http://<node-ip>/`. Settings are saved to flash and
-   take effect within about 10 seconds.
+The [installation guide](docs/getting-started/deploying.md) has the details.
 
-To go back to the Strand firmware: `./tools/restore.sh <node-ip>`.
+## Documentation
 
-For quick experiments without touching flash, `make deploy-ram` and
-`python3 tools/deploy_web.py <node-ip>` copy files into the node's RAM
-filesystem (lost on reboot).
+The full documentation is at **[hubie.github.io/sn110](https://hubie.github.io/sn110/)**
+(also in [`docs/`](docs/)):
 
-## Recovery
+- **[Hardware](docs/hardware/board-overview.md)**: the boards, the JTAG pads,
+  test points, the DMX ports, the LCD
+- **[Building and installing](docs/getting-started/building.md)**: Docker
+  builds, tests, installing, going back to the Strand firmware
+- **[Firmware internals](docs/firmware/architecture.md)**: the daemon,
+  protocols, configuration, display
+- **[Recovery](docs/recovery/jtag-recovery.md)**: what to do if a unit does
+  not boot
+- **[Reverse-engineering notes](docs/reference/reverse-engineering-log.md)**:
+  what we found out about the hardware and Strand's software, and how
 
-- **Telnet and FTP run independently** of the DMX daemon, so a broken daemon
-  can always be replaced.
-- **The bootloader falls back** to the backup firmware bank (blk3) if the main
-  bank's checksum is wrong.
-- **JTAG:** if an image with a valid checksum does not boot, a J-Link can boot
-  a known-good image from RAM (`tools/jtag_ramboot.py`), and the device then
-  reinstalls it itself. See [JTAG Recovery](docs/recovery/jtag-recovery.md).
-- BOOTP/TFTP recovery does **not** work on this hardware.
+## Help wanted
 
-## Project Structure
+- **Have an SN110?** Tests on other units, board revisions and firmware
+  versions are the most useful contribution.
+- **Photos** of the unit, the front panel and the boards.
+- **ShowNet** support, and tests with real consoles.
 
-```
-├── src/            Firmware: daemon (sACN, DMX, LCD, config) and web CGI
-├── tests/          Host unit tests and fuzzers
-├── tools/          Build, install, restore, flash-image and JTAG tools
-├── docs/           Documentation site (MkDocs)
-├── notes/          Plans, brainstorms and solution notes
-└── dump/           Your own firmware dumps (git-ignored, never committed)
-```
-
-## Contributing
-
-Contributions are welcome, especially:
-
-- Testing on other SN110 hardware revisions and firmware versions
-- Art-Net and ShowNet support
-- Photos of the board for the hardware docs
+Issues and pull requests are welcome.
 
 ## License
 

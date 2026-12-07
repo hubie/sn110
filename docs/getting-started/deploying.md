@@ -130,6 +130,15 @@ sequence, after the same kernel-version check as `install.sh`.
 For iterative development, you can upload and run from RAM without touching
 flash. Files in `/tmp/` are lost on reboot — this is the safe way to test.
 
+Two shortcuts do this for you:
+
+```bash
+make deploy-ram IP=<node-ip>             # daemon → /tmp/ on the node
+python3 tools/deploy_web.py <node-ip>    # web UI (CGI) → RAM filesystem
+```
+
+The steps below do the same by hand.
+
 ### Step 1: Upload via FTP
 
 ```bash

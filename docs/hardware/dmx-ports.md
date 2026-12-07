@@ -11,6 +11,11 @@ receive (RX), or off.
 | Port 0 | `/dev/dmx0` | 5-pin XLR (labeled "1") |
 | Port 1 | `/dev/dmx1` | 5-pin XLR (labeled "2") |
 
+Both ports are also wired to the top jack of the stacked RJ45 (SK5). That
+jack's pinout is not standard and has not been mapped yet, so do not assume
+the ANSI E1.27-2 DMX-over-Cat5 pinout. See
+[Board Overview](board-overview.md#back-of-the-board).
+
 ## UART Configuration (DMX512 Standard)
 
 The NS7520's two UARTs are configured for DMX512 signaling:

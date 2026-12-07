@@ -33,6 +33,13 @@ to the component side, where they are easy to find and measure:
 - **Output, 2200 µF / 25 V:** the two solder points in the bottom-right
   corner of the board. This is the 3.3 V rail.
 
+On the back of the board, they are the two large cylindrical capacitors on
+the right-hand side:
+
+[![The back of the board, with the two electrolytic capacitors on the right](img/board-back.jpg)](img/board-back.jpg)
+
+The component side, with their solder points marked:
+
 [![Annotated board photo showing the capacitor solder points](img/board-top-annotated.jpg)](img/board-top-annotated.jpg)
 
 For measuring the rail, see [JTAG & Test Points](test-points.md#33-v-and-gnd).
