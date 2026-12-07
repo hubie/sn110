@@ -50,6 +50,26 @@ For the JTAG pads, the J-Link wiring, and where to take 3.3 V and GND, see
 [JTAG & Test Points](test-points.md), which has an annotated photo of the
 board.
 
+## I/O Board
+
+A second PCB, marked **RB/REF2110/A** and dated 13/10/2004, carries the
+connectors. (The processor board is marked REF2108/A.)
+
+![The I/O board (RB/REF2110/A), connector side](img/io-board.jpg)
+
+What the photo shows:
+
+- the two 5-pin XLR DMX connectors along the top edge
+- **SK5**, a large connector block on the right
+- **SK1**, an RJ45 jack on the bottom edge
+- a ribbon-cable connector on the left edge, probably the link to the
+  processor board
+- its own crystal (XTAL2) and a DIP-style part (U11)
+- three 10 µF / 25 V tantalum capacitors (C47, C48, C49) and two
+  electrolytic capacitors
+
+Which jack carries Ethernet and which carry DMX is not confirmed yet.
+
 ## Ports and Connectors
 
 | Port | Type | Purpose |

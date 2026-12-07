@@ -94,6 +94,13 @@ falls back to `IFF_UP` and defaults to "link up" if detection fails entirely.
 IP address detection uses `SIOCGIFADDR`. When DHCP is active, the firmware polls
 this periodically to detect lease acquisition.
 
+!!! warning "Set `sa_family = AF_INET` before `SIOCGIFADDR`"
+    On this Linux 2.0 kernel, `SIOCGIFADDR` checks the request's
+    `ifr_addr.sa_family`. If it is `AF_UNSPEC` (0, as after a `memset`), the
+    kernel returns the **hardware address** instead of the IP. The firmware
+    then read `1.0.236.253` (the last four bytes of the MAC). Always set
+    `AF_INET` first, and check the family in the answer.
+
 ## Device Drivers
 
 The DMX and LCD kernel drivers have unusual behaviors documented in their
