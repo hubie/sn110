@@ -14,34 +14,61 @@ available. There are two deployment methods: permanent flash install
 - SN110 powered on and connected to your network
 - Device IP address known (check the LCD display, or scan with `nmap`)
 - Python 3 and `curl` installed on your workstation
-- Firmware binary built (`make docker-bflt` produces `build/sn110dmx.bflt`)
-- Base firmware image downloaded (see below)
+- Firmware built: `make docker-bflt docker-cgi-bflt docker-flashread-bflt`
+  (produces `build/sn110dmx.bflt`, `build/cgi_config.bflt` and
+  `build/flashread.bflt`)
 
-### Obtaining the Base Firmware Image
+### The Base Firmware Image
 
 The install process builds a custom flash image using the official Strand
 firmware as a base (for the kernel and system utilities). This file is not
-distributed with the project.
+distributed with the project. **`install.sh` reads it from the node itself**,
+so you do not need a JTAG dump:
+
+1. `tools/fetch_device_base.py` uploads `flashread` (a 7 KB read-only CGI)
+   into the node's RAM filesystem.
+2. It downloads both firmware banks over HTTP
+   (`/cgi-bin/flashread.cgi?bank=5` and `?bank=3`, about 3 s each).
+3. It removes `flashread` again. Nothing on the node's flash changes.
+4. It checks each bank (`.chk` checksum, kernel, firmware version, and
+   whether it is a Strand image or ours) and writes the Strand image to
+   `build/device-base.chk`. It prefers blk5, the bank the node boots, and
+   uses blk3, the backup bank that normally holds the factory image, when
+   blk5 already holds our firmware.
+
+You can run it on its own to keep a copy:
+
+```bash
+python3 tools/fetch_device_base.py <node-ip> --output my-sn110-base.chk
+```
+
+Why a CGI: the node's FTP server refuses device files ("not a plain
+file"), and the RAM filesystem has only about 430 KB free, too little for
+a copy of a 1.9 MB bank.
+
+To use an image you already have, set `BASE_CHK` (`ORIGINAL_CHK` for
+`restore.sh`):
+
+```bash
+BASE_CHK=dump/official-firmware/sn110-2_10_5.chk ./tools/install.sh <node-ip>
+```
 
 !!! danger "The base must match the firmware your board runs"
     The base image's kernel must be **at least as new as the kernel on the
-    device**. Check with `telnet <ip>` then `cat /proc/version`. An older
-    kernel may not support the board, and the bootloader starts any image
-    with a valid checksum. `install.sh` and `restore.sh` check this before
-    flashing and refuse an older kernel.
+    device**. An older kernel may not support the board, and the bootloader
+    starts any image with a valid checksum. `install.sh` and `restore.sh`
+    check this before flashing and refuse an older kernel. With the
+    default (read from the device), the base comes from the unit itself.
 
-The default base is **v2.10.5**, at
-`dump/official-firmware/sn110-2_10_5.chk`. It is extracted from the backup
-bank (blk3) of a JTAG flash dump:
+A JTAG flash dump still works as a source (`python3 tools/extract_chk.py
+<flash_dump.bin>`), and is the way in when a node does not boot at all;
+see [JTAG Recovery](../recovery/jtag-recovery.md).
+
+To check an image without flashing anything:
 
 ```bash
-python3 tools/extract_chk.py <flash_dump.bin>   # writes sn110-2_10_5-blk3.chk
-mv dump/official-firmware/sn110-2_10_5-blk3.chk dump/official-firmware/sn110-2_10_5.chk
+DRY_RUN=1 ./tools/install.sh <node-ip>
 ```
-
-`./tools/fetch_base_image.sh` downloads the public **v2.6.11** image from
-the Wayback Machine. Use it only for reference, or for a board that itself
-runs v2.6.11.
 
 ## How Flash Install Works
 
@@ -88,7 +115,8 @@ This is the same mechanism Strand used for official firmware updates.
 
 The script:
 
-1. Builds a custom `.chk` image with your firmware
+1. Reads the Strand base image from the node (see above) and builds a
+   custom `.chk` image with your firmware
 2. Downloads the original `lxnetdmx` as a local backup (first time only)
 3. Frees space on the device's RAM filesystem (deletes large binaries)
 4. Uploads the `.chk` image to the device (~1.8 MB, takes a few seconds)
