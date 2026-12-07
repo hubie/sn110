@@ -7,6 +7,8 @@
 # Usage: ./tools/install.sh [ip_address]
 #        DRY_RUN=1 ./tools/install.sh <ip>   build and check only, do not flash
 #        YES=1 ./tools/install.sh <ip>       do not ask before flashing
+#        ALLOW_UNTESTED_BASE=1 ...           allow a Strand version that the
+#                                            firmware has not been tested on
 #        Default IP: 192.168.0.71
 #
 # Safe to run again: if the node already runs exactly this image, the
@@ -165,6 +167,28 @@ if ! python3 tools/make_chk.py --base "$CUSTOM_CHK" --check-device "$IP"; then
     exit 1
 fi
 
+# ── Tested Strand version? ──────────────────────────────────────────
+#
+# The firmware relies on Strand's kernel drivers (DMX, LCD) and boot
+# scripts. Only Strand versions listed in make_chk.py TESTED_BASES are known
+# to work.
+
+echo ""
+echo "Checking the Strand version against the tested list..."
+UNTESTED=0
+if ! python3 tools/make_chk.py --base "$BASE_CHK" --check-tested; then
+    if [ "${ALLOW_UNTESTED_BASE:-0}" = 1 ]; then
+        UNTESTED=1
+        echo "     ALLOW_UNTESTED_BASE=1: continuing anyway."
+    else
+        echo "  ❌ Refusing to install on an untested Strand version."
+        echo "     The node may not work correctly afterwards. If you want to try it"
+        echo "     (and can recover the node with ./tools/restore.sh), run again with"
+        echo "     ALLOW_UNTESTED_BASE=1, and please report the result."
+        exit 1
+    fi
+fi
+
 # ── Already installed? ──────────────────────────────────────────────
 
 if [ "$FETCH_BASE" = 1 ] && python3 - "$MAIN_BANK" "$CUSTOM_CHK" <<'PY'
@@ -197,6 +221,11 @@ fi
 echo "    • leave the BACKUP bank unchanged${NODE_BACKUP_DESC:+ ($NODE_BACKUP_DESC)}"
 echo "    • leave the node's settings unchanged"
 echo "    • reboot the node (about a minute; do not switch it off)"
+if [ "$UNTESTED" = 1 ]; then
+    echo ""
+    echo "  ⚠️  UNTESTED: the firmware has not been tested on this Strand version."
+    echo "     If the node misbehaves, go back with ./tools/restore.sh $IP"
+fi
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 
 if [ "${DRY_RUN:-0}" = 1 ]; then
