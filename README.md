@@ -53,13 +53,13 @@ or QLC+. If you use it with something else, please tell us how it went.
    capacitors in the power supply have aged. The
    [capacitor guide](docs/hardware/capacitor-replacement.md) shows which
    ones to replace.
-2. **Build it** (needs Docker):
-
-   ```bash
-   make docker-bflt docker-cgi-bflt docker-flashread-bflt
-   ```
-
-3. **Install over the network**, then open `http://<node-ip>/` to set it up:
+2. **Download** the latest `sn110-open-firmware-*.tar.gz` from
+   [Releases](https://github.com/hubie/sn110/releases) and unpack it.
+   You need a Mac or Linux computer with Python 3 and `curl`. Nothing to
+   compile. (To build from source instead, see the
+   [build guide](docs/getting-started/building.md).)
+3. **Install over the network**, then open `http://<node-ip>/` to set it up.
+   In the unpacked folder:
 
    ```bash
    ./tools/install.sh <node-ip>

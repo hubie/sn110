@@ -13,10 +13,16 @@ available. There are two deployment methods: permanent flash install
 
 - SN110 powered on and connected to your network
 - Device IP address known (check the LCD display, or scan with `nmap`)
-- Python 3 and `curl` installed on your workstation
-- Firmware built: `make docker-bflt docker-cgi-bflt docker-flashread-bflt`
-  (produces `build/sn110dmx.bflt`, `build/cgi_config.bflt` and
-  `build/flashread.bflt`)
+- Python 3 and `curl` installed on your workstation (macOS or Linux)
+- The device programs `build/sn110dmx.bflt`, `build/cgi_config.bflt` and
+  `build/flashread.bflt`. Get them in one of two ways:
+    - **Download a release** (no compiler needed): get
+      `sn110-open-firmware-<version>.tar.gz` from
+      [GitHub Releases](https://github.com/hubie/sn110/releases), unpack it,
+      and run the commands on this page in the unpacked folder. To check the
+      download: `shasum -a 256 -c SHA256SUMS` in that folder.
+    - **Build from source**: `make docker-bflt docker-cgi-bflt docker-flashread-bflt`
+      (see [Building](building.md))
 
 ### The Two Firmware Banks
 

@@ -11,6 +11,11 @@ bFLT binary. A Docker-based toolchain handles all the cross-compilation complexi
 
 No ARM toolchain installation is needed on your host machine.
 
+!!! tip "Only want to install?"
+    You do not need to build anything. Each
+    [release](https://github.com/hubie/sn110/releases) has a ready-built
+    bundle with the device programs and the install tools.
+
 ## Building the Device Binary
 
 ```bash
@@ -47,6 +52,7 @@ All tests run deterministically with no network or hardware access.
 | `make docker-test` | Run the test suite under QEMU |
 | `make docker-cgi-bflt` | Build the web configuration CGI binary |
 | `make docker-flashread-bflt` | Build `flashread`, the read-only CGI the installer uses to read the base image from the node |
+| `./tools/make_release.sh` | Pack `dist/sn110-open-firmware-v<FW_VERSION>.tar.gz` (the release bundle) from the three built programs |
 | `make docker-shell` | Drop into the build container for debugging |
 | `make clean` | Remove all build artifacts |
 
@@ -82,3 +88,21 @@ sudo apt install gcc-arm-linux-gnueabi binutils-arm-linux-gnueabi qemu-user-stat
 make bflt        # Build device binary
 make arm-test    # Run tests under QEMU
 ```
+
+## Publishing a Release
+
+Releases are built by GitHub Actions (`.github/workflows/release.yml`):
+
+1. Set `FW_VERSION` in `src/common.h` (for example `"0.3.0"`) and merge.
+2. Tag the merge commit with the same version and push the tag:
+
+   ```bash
+   git tag v0.3.0
+   git push origin v0.3.0
+   ```
+
+The workflow runs the host and ARM tests, builds the three device programs
+in the Docker toolchain, packs the bundle with `tools/make_release.sh`, and
+publishes it with `SHA256SUMS` as a GitHub release. It refuses a tag that
+does not match `FW_VERSION`. Pull requests run the same build and keep the
+bundle as a workflow artifact, without publishing it.
