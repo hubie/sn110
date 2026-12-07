@@ -5,10 +5,13 @@ to telnet, FTP, or HTTP. For devices that still have network services running,
 you can upload firmware directly via FTP -- see
 [Deploying](../getting-started/deploying.md).
 
-!!! warning "Untested procedure"
-    The BOOTP/TFTP recovery procedure described here is based on Digi NS7520
-    documentation and has not been fully verified on SN110 hardware. Use it as
-    a starting point, not a guaranteed recipe.
+!!! failure "Does NOT work on SN110"
+    This procedure has been tested and confirmed non-functional on SN110
+    hardware (2026-05-07). After erasing the main firmware partition and
+    power-cycling, zero BOOTP/DHCP packets were observed on the network
+    despite the bootloader being intact (confirmed via JTAG). Strand's
+    bootloader likely does not implement BOOTP recovery. **Use
+    [JTAG Recovery](jtag-recovery.md) instead.**
 
 ---
 
@@ -187,6 +190,11 @@ Two original Strand firmware `.chk` files have been recovered:
 |------|---------|------|
 | `sn110-2_6_11.chk` | V2.6.11 | 1,803,888 bytes |
 | `sn110.26d` | V2.6.d | 1,801,256 bytes |
+| `sn110-2_10_5.chk` | V2.10.5 (from blk3 of a JTAG dump) | 1,826,416 bytes |
+
+!!! warning "Do not flash an older version than the board runs"
+    Whether the v2.6.x kernels run on boards that shipped with v2.10.5 is
+    untested. `install.sh` and `restore.sh` refuse an older kernel.
 
 The `.chk` format is: 4-byte LE checksum + 4092 bytes zero padding + payload.
 The payload starts at offset `0x1000`.
@@ -194,13 +202,13 @@ The payload starts at offset `0x1000`.
 **To extract the raw payload for BOOTP/TFTP recovery:**
 
 ```bash
-dd if=sn110-2_6_11.chk of=image.bin bs=4096 skip=1
+dd if=sn110-2_10_5.chk of=image.bin bs=4096 skip=1
 ```
 
 **To flash via the built-in update mechanism** (requires a working device):
 
 ```bash
-curl -s -T sn110-2_6_11.chk ftp://192.168.2.231/tmp/sn110.chk
+curl -s -T sn110-2_10_5.chk ftp://192.168.2.231/tmp/sn110.chk
 # Telnet in and run:
 /bin/sh /usr/bin/flashsw.sh
 ```

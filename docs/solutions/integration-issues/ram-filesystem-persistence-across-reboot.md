@@ -188,7 +188,7 @@ Key test cases for `make_chk.py`:
 
 ## Cross-References
 
-- **[Flash Filesystem Architecture](../reference/flash-filesystem.md)** — Technical reference on flash layout and `.chk` format
-- **[Deployment Guide](../getting-started/deploying.md)** — Step-by-step install/restore workflow
-- **[Safety & Recovery](../../SAFETY.md)** — Risk model, what can brick the device, recovery procedures
-- **[Checksum Algorithm Notes](../../notes/solutions/reverse-engineering/strand-chk-firmware-checksum-algorithm.md)** — Detailed reverse-engineering of the `.chk` checksum
+- **[Flash Filesystem Architecture](../../reference/flash-filesystem.md)** — Technical reference on flash layout and `.chk` format
+- **[Deployment Guide](../../getting-started/deploying.md)** — Step-by-step install/restore workflow
+- **[Safety & Recovery](https://github.com/hubie/sn110/blob/main/SAFETY.md)** — Risk model, what can brick the device, recovery procedures
+- **[Checksum Algorithm Notes](https://github.com/hubie/sn110/blob/main/notes/solutions/reverse-engineering/strand-chk-firmware-checksum-algorithm.md)** — Detailed reverse-engineering of the `.chk` checksum

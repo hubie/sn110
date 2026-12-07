@@ -65,6 +65,7 @@ nav:
     - LCD Display: hardware/lcd-display.md
     - Ethernet & Network: hardware/ethernet.md
     - Capacitor Replacement: hardware/capacitor-replacement.md
+    - JTAG & Test Points: hardware/test-points.md
   - Firmware Guide:
     - Architecture: firmware/architecture.md
     - LCD Module: firmware/lcd-module.md
@@ -77,6 +78,9 @@ nav:
     - Kernel Quirks: reference/kernel-quirks.md
     - Flash Filesystem: reference/flash-filesystem.md
     - Reverse Engineering Log: reference/reverse-engineering-log.md
+  - Solutions:
+    - "Brick: kernel data lost in .chk images": solutions/integration-issues/chk-image-kernel-data-brick.md
+    - "File changes lost on reboot": solutions/integration-issues/ram-filesystem-persistence-across-reboot.md
 
 extra:
   social:

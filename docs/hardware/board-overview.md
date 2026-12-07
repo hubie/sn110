@@ -30,27 +30,24 @@ a specialized ARM-based network processor from the early 2000s.
 
 | Type | Size | Notes |
 |------|------|-------|
-| **RAM** | 14 MB | |
-| **Flash** | ~3 MB | Minix filesystem |
+| **SDRAM** | 16 MB (4 × Samsung) | About 14 MB is free for the kernel and programs |
+| **Flash** | 4 MB Intel TE28F320C3-B | Two firmware banks, a self-test log and the config sector |
 
-The flash uses a Minix v1 filesystem, the only filesystem supported by this
-uClinux build. Files written to flash persist across reboots; files in `/tmp/`
-(RAM disk) do not.
+The root filesystem (Minix v1) is a **RAM disk**: at boot the kernel
+decompresses it from the firmware image in flash. Files written at runtime
+(even outside `/tmp`) are lost on reboot. Only a new firmware image, or the
+config saved with `nodecfg put`, persists. See
+[Flash Filesystem](../reference/flash-filesystem.md) for the partition map
+and the `.chk` image format.
 
-## Flash Memory Layout
+## Power and Test Points
 
-| Block | Device | Purpose |
-|-------|--------|---------|
-| blk0 | `/dev/blk0` | Boot loader region |
-| blk1 | `/dev/blk1` | Unknown |
-| blk2 | `/dev/blk2` | Unknown |
-| blk3 | `/dev/blk3` | Backup firmware image |
-| blk4 | `/dev/blk4` | Unknown |
-| blk5 | `/dev/blk5` | Main firmware image |
-| blk6 | `/dev/blk6` | Unknown |
+The board runs from PoE (~48 V) through an LM2576-HVS-3.3 switching
+regulator. Its two electrolytic capacitors are the usual cause of a "dead"
+unit: see [Capacitor Replacement](capacitor-replacement.md).
 
-The Minix root filesystem is mounted from `/dev/root` (likely blk5 or a
-composite of blocks).
+For the JTAG pads, the J-Link wiring, and where to take 3.3 V and GND, see
+[JTAG & Test Points](test-points.md).
 
 ## Ports and Connectors
 

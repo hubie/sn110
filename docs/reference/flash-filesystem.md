@@ -8,38 +8,76 @@ updates, and avoiding bricking the device.
 
 | Parameter | Value |
 |-----------|-------|
-| **Chip** | Intel TE28F320 |
-| **Size** | 4 MB |
+| **Chip** | Intel TE28F320C3-B (bottom boot) |
+| **Size** | 4 MB (0x400000) |
 | **Bus width** | 16-bit |
 | **Interface** | CFI (Common Flash Interface) |
-| **Base address** | 0x00000000 (memory-mapped) |
+| **Geometry** | 8 x 8KB boot blocks (0x00000-0x0FFFF) + 63 x 64KB main blocks (0x10000-0x3FFFFF) |
+| **Base address** | 0x00000000 at power-on; 0x04000000 after bootloader remap |
 
 ## Flash Layout
 
-| Block | Device | Purpose |
-|-------|--------|---------|
-| blk0 | `/dev/blk0` | Bootloader (rom.bin, <64 KB) |
-| blk1 | `/dev/blk1` | Unknown |
-| blk2 | `/dev/blk2` | Unknown |
-| blk3 | `/dev/blk3` | Backup firmware image |
-| blk4 | `/dev/blk4` | Unknown |
-| blk5 | `/dev/blk5` | Main firmware image |
-| blk6 | `/dev/blk6` | Unknown |
+From the kernel boot log (`Blkmem 7 disk images`) and a full JTAG dump
+(2026-12-06). Addresses are the kernel's view: flash at `0x10000000`, RAM at
+`0`.
 
-The Minix root filesystem is mounted from `/dev/root`, which maps to the
-decompressed application image.
+| Block | Range | Flash offset | Purpose | Notes |
+|-------|-------|--------------|---------|-------|
+| blk0 | `0x00000000`–`0x00FFFFFF` | — | All 16 MB of RAM | |
+| blk1 | `0x10000000`–`0x1000FFFF` | `0x000000` | Boot blocks (64 KB) | Erased first by `eflash` |
+| blk2 | `0x10000000`–`0x103FFFFF` | `0x000000` | All of flash | Default target for `wflash` |
+| blk3 | `0x10000000`–`0x101DFFFF` | `0x000000` | **Backup** firmware image. Also holds the bootloader (`0x1000`) | Written by `flashsw.sh` only for `/tmp/sn110bk.chk` |
+| blk4 | `0x101E0000`–`0x101FFFFF` | `0x1E0000` | Factory self-test log ("Strand Lighting SN110 test results log") | |
+| blk5 | `0x10200000`–`0x103DFFFF` | `0x200000` | **Main** firmware image | Written by `flashsw.sh` for `/tmp/sn110.chk` |
+| blk6 | `0x103E0000`–`0x103FFFFF` | `0x3E0000` | Configuration text (`nodeaddr = ...`, etc.) | |
+
+blk5 and blk6 are cut off in the captured boot log. Their ranges are
+inferred from the pattern and confirmed by what the dump holds at those
+offsets. The `.chk` file is written in its entirety to the block device:
+checksum header and all. Each image partition is `0x1E0000` bytes, so a
+`.chk` must not be larger than that.
+
+The Minix root filesystem is a RAM disk. The kernel decompresses it from the
+image at boot (`RAMDISK: Compressed image found at block 536`).
 
 ## Boot Process
 
-1. Bootloader initializes NS7520 hardware
-2. Validates application image via **32-bit CRC on the compressed image blob**
-3. If CRC passes: decompress into RAM, mount Minix filesystem, boot kernel
-4. If CRC fails: enter BOOTP/TFTP recovery loop
+The bootloader is the code at offset `0x1000` of blk3. For an annotated
+walk-through, see
+[JTAG Recovery → Bootloader reference](../recovery/jtag-recovery.md#bootloader-reference).
 
-!!! warning "CRC validates the blob, not the filesystem"
-    The bootloader's CRC covers the raw compressed image, not the files within
-    it. A corrupted Minix filesystem will NOT trigger BOOTP recovery -- the
-    kernel boots but panics on mount, entering a 3-second reboot loop.
+1. Sets up the NS7520 (PLL, GPIO, memory controller). Flash moves to
+   `0x10000000` and SDRAM to `0x00000000`.
+2. Copies `0x1E0000` bytes of **blk5** into RAM, summing the `.chk` checksum
+   as it goes (the same algorithm as `nodecfg checksum`).
+3. If the sum matches blk5's stored checksum, the blk5 copy is kept.
+   Otherwise **blk3** (the backup) is copied into RAM instead.
+4. Jumps to RAM `0x1160`, inside the copied image. The kernel starts, and
+   the gzip-compressed Minix filesystem is loaded as the root RAM disk.
+
+!!! danger "A valid checksum does not mean the image will run"
+    The bootloader only checks the checksum. An image that is valid but does
+    not run is started anyway, and the bootloader never falls back to blk3.
+    On 2026-12-06 a `make_chk.py` image whose kernel data had been zeroed
+    did exactly that. See
+    [JTAG Recovery](../recovery/jtag-recovery.md#what-went-wrong-on-2026-12-06).
+    `make_chk.py` now keeps everything outside the gzip stream unchanged, and
+    `install.sh` / `restore.sh` also refuse an image with an older kernel
+    than the device's.
+
+!!! warning "The checksum covers the image, not the filesystem"
+    A corrupted Minix filesystem inside a correctly checksummed image still
+    boots the kernel, which then panics on mount.
+
+## Firmware Versions
+
+| Version | Kernel | Source | Safe base for |
+|---------|--------|--------|---------------|
+| v2.6.11 | #27, 5 Sep 2003 (rtl@k2.pyewack.net) | Public (Wayback Machine, `tools/fetch_base_image.sh`) | Only boards that run v2.6.11 |
+| v2.10.5 | #257, 24 Nov 2004 (mainr@charon.stranduk.com) | Extracted from blk3 of a JTAG flash dump (`tools/extract_chk.py`) | Boards shipped with v2.10.x (board dated 16/08/2004) |
+
+To check what a device runs: `telnet <ip>` then `cat /proc/version`, or run
+`python3 tools/make_chk.py --check-device <ip>`.
 
 ## Minix Filesystem
 
@@ -84,8 +122,19 @@ Strand firmware updates use `.chk` files with this format:
 Offset    Size     Content
 0x0000    4        Checksum (32-bit little-endian)
 0x0004    4092     Zero padding
-0x1000    varies   Payload (compressed kernel + Minix filesystem)
+0x1000    ~530 KB  Uncompressed kernel (starts with the bootloader code)
+varies    ~1.2 MB  Gzip-compressed Minix filesystem
+                   (0x85000 in v2.6.11, 0x86000 in v2.10.5)
+after it  ~41 KB   More kernel data, at fixed addresses
+                   (v2.10.5: gzip ends 0x1B3CA2, image ends 0x1BDE70)
 ```
+
+The filesystem offset is fixed for a given kernel, because the kernel loads
+the RAM disk from that block. The kernel data after the gzip stream is read
+at fixed addresses by the kernel's startup code (for example its BSS bounds
+and stack pointer at `0x1B3D00`). `make_chk.py` therefore replaces only the
+gzip stream, zero-padding it to the original length, and checks that every
+other byte matches the base image.
 
 The checksum algorithm: sum of all little-endian uint32 words from byte 4 to
 EOF, **skipping any word equal to `0xFFFFFFFF`**. The device's `nodecfg`
@@ -95,10 +144,11 @@ also skips legitimate `0xFFFFFFFF` data values in the file.
 The factory update process (`flashsw.sh`):
 
 1. `nodecfg checksum` validates the .chk file
-2. `eflash` erases the application flash sectors
-3. `wflash` writes the payload to flash
-4. `vflash` verifies the write
-5. Reboot
+2. `eflash /dev/blk5` erases the firmware partition (also erases blk1 and blk2 first to free RAM)
+3. `vflash . /dev/blk5` verifies erasure
+4. `wflash <file> /dev/blk5` writes the **entire .chk** (including checksum header) to the block device
+5. `vflash <file> /dev/blk5` verifies the write byte-for-byte
+6. Reboot
 
 ## Safe Flash Write Practices
 
@@ -144,4 +194,12 @@ The project includes `tools/analyze_flash.py` for analyzing flash dumps:
 python3 tools/analyze_flash.py scan dump/sn110_full_flash.bin
 python3 tools/analyze_flash.py diagnose dump/sn110_full_flash.bin
 python3 tools/analyze_flash.py extract dump/sn110_full_flash.bin output_dir/
+```
+
+To pull both firmware banks out of a full 4 MB dump as checked `.chk` files
+(for example, to get the right install base for a board):
+
+```bash
+python3 tools/extract_chk.py dump/sn110_flash_2026-12-06_jtag.bin
+python3 tools/make_chk.py --info --base dump/official-firmware/sn110-2_10_5-blk3.chk
 ```
