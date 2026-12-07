@@ -38,8 +38,13 @@ POWER = (255, 215, 0)       # yellow
 DANGER = (255, 80, 80)      # red
 CHIP = (255, 255, 255)      # white
 
-# (text, label x, label y, [(target x, target y), ...], colour)
-# Coordinates in pixels of the 3060 x 2628 reference photo.
+# (text, x, y, [(target x, target y), ...], colour[, align[, size]])
+# Coordinates in pixels of the 3060 x 2628 reference photo. align is 'left'
+# (x = left edge, the default), 'right' (x = right edge) or 'center'. size
+# is the font size (default 40). Text may contain newlines. A leader leaves
+# from the top or bottom edge if its target is above or below the label,
+# otherwise from the side facing it.
+U9_PINS = [2731, 2787, 2837, 2887, 2937]     # pin x positions, legs end at y ~975
 LABELS = [
     # JTAG pads, top to bottom (pins increase downward from 157)
     ("JTAG 1  TDO (pin 170)", 430, 1190, [(203, 1354)], JTAG),
@@ -47,16 +52,18 @@ LABELS = [
     ("JTAG 3  TMS (pin 172)", 430, 1350, [(203, 1457)], JTAG),
     ("JTAG 4  TCK (pin 173)", 430, 1430, [(203, 1504)], JTAG),
     ("JTAG 5  TRST* (pin 174)", 430, 1510, [(203, 1553)], JTAG),
-    # LM2576 (U9) pins: 1 VIN, 2 switch output, 3 GND (and tab), 4 feedback, 5 ON/OFF
-    ("U9 LM2576HVS-3.3 pins:", 1990, 1105, [], POWER),
-    ("1 VIN (~48 V)", 1990, 1180, [(2731, 960)], DANGER),
-    ("2 switch out, NOT 3.3 V", 1990, 1255, [(2787, 960)], DANGER),
-    ("3 GND", 1990, 1330, [(2837, 960)], POWER),
-    ("4 FEEDBACK = 3.3 V", 1990, 1405, [(2887, 960)], POWER),
-    ("5 ON/OFF", 1990, 1480, [(2937, 960)], POWER),
+    # LM2576 (U9): numbered tags under each pin, plus a legend (no leaders)
+    *[(str(n), x, 995, [], DANGER if n <= 2 else POWER, 'center', 30)
+      for n, x in enumerate(U9_PINS, 1)],
+    ("U9 LM2576HVS-3.3", 2560, 1050, [], POWER, 'right'),
+    ("1  VIN (~48 V)", 2560, 1125, [], DANGER, 'right'),
+    ("2  switch out, NOT 3.3 V", 2560, 1200, [], DANGER, 'right'),
+    ("3  GND (and tab)", 2560, 1275, [], POWER, 'right'),
+    ("4  FEEDBACK = 3.3 V", 2560, 1350, [], POWER, 'right'),
+    ("5  ON/OFF", 2560, 1425, [], POWER, 'right'),
     # Through-hole points of the two electrolytics on the back of the board
-    ("Input cap (back): 100 µF / 100 V", 1990, 1640, [(2722, 1151), (2863, 1151)], DANGER),
-    ("Output cap (back): 2200 µF / 25 V", 1980, 2470, [(2797, 2184), (2788, 2334)], POWER),
+    ("Input cap (back)\n100 µF / 100 V", 2995, 1235, [(2722, 1151), (2863, 1151)], DANGER, 'right'),
+    ("Output cap (back)\n2200 µF / 25 V", 2740, 2215, [(2797, 2184), (2788, 2334)], POWER, 'right'),
     # Main parts
     ("U1 NS7520 CPU (pin 157 top-left)", 520, 1890, [], CHIP),
     ("U5 4 MB flash (sticker = firmware version)", 700, 1040, [], CHIP),
@@ -96,24 +103,33 @@ def annotate():
     im = Image.open(CLEAN).convert('RGB')
     sx, sy = im.width / REF_W, im.height / REF_H
     draw = ImageDraw.Draw(im, 'RGBA')
-    f = font(round(40 * sx))
     pad = round(8 * sx)
 
     for x, y, r, colour in MARKERS:
         x, y, r = x * sx, y * sy, r * sx
         draw.ellipse((x - r, y - r, x + r, y + r), outline=colour, width=max(2, round(5 * sx)))
 
-    for text, lx, ly, targets, colour in LABELS:
+    for text, lx, ly, targets, colour, *rest in LABELS:
+        align = rest[0] if rest else 'left'
+        f = font(round((rest[1] if len(rest) > 1 else 40) * sx))
         lx, ly = lx * sx, ly * sy
-        box = draw.textbbox((lx, ly), text, font=f)
-        box = (box[0] - pad, box[1] - pad, box[2] + pad, box[3] + pad)
+        box = draw.multiline_textbbox((0, 0), text, font=f, align=align)
+        w, h = box[2] - box[0], box[3] - box[1]
+        left = {'right': lx - w, 'center': lx - w / 2}.get(align, lx)
+        origin = (left - box[0], ly - box[1])
+        box = (left - pad, ly - pad, left + w + pad, ly + h + pad)
         for tx, ty in targets:
-            # leader from the nearer side of the label to the target
-            ax = box[0] if tx * sx < lx else box[2]
-            draw.line((ax, (box[1] + box[3]) / 2, tx * sx, ty * sy),
-                      fill=colour, width=max(2, round(4 * sx)))
+            tx, ty = tx * sx, ty * sy
+            if box[0] <= tx <= box[2] and ty < box[1]:
+                start = (tx, box[1])                     # straight up
+            elif box[0] <= tx <= box[2] and ty > box[3]:
+                start = (tx, box[3])                     # straight down
+            else:
+                start = (box[0] if tx < box[0] else box[2], (box[1] + box[3]) / 2)
+            draw.line((*start, tx, ty), fill=colour, width=max(2, round(4 * sx)))
         draw.rectangle(box, fill=(0, 0, 0, 190), outline=colour, width=max(1, round(3 * sx)))
-        draw.text((lx, ly), text, font=f, fill=colour)
+        draw.multiline_text(origin, text, font=f, fill=colour, align=align,
+                            spacing=round(6 * sx))
 
     im.save(ANNOTATED, quality=88, optimize=True)
     print(f"Wrote {ANNOTATED}")
