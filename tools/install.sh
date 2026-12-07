@@ -87,18 +87,21 @@ echo ""
 if [ ! -f "$BINARY" ]; then
     echo "❌ Firmware binary not found: $BINARY"
     echo "   Build it first:  make docker-bflt"
+    echo "   (or use a release bundle: https://github.com/hubie/sn110/releases)"
     exit 1
 fi
 
 if [ ! -f "build/cgi_config.bflt" ]; then
     echo "❌ Web UI binary not found: build/cgi_config.bflt"
     echo "   Build it first:  make docker-cgi-bflt"
+    echo "   (or use a release bundle: https://github.com/hubie/sn110/releases)"
     exit 1
 fi
 
 if [ "$FETCH_BASE" = 1 ] && [ ! -f "build/flashread.bflt" ]; then
     echo "❌ build/flashread.bflt not found (needed to read the base image from the device)"
     echo "   Build it first:  make docker-flashread-bflt"
+    echo "   (or use a release bundle: https://github.com/hubie/sn110/releases)"
     exit 1
 fi
 

@@ -60,6 +60,7 @@ echo ""
 if [ "$FETCH_BASE" = 1 ] && [ ! -f "build/flashread.bflt" ]; then
     echo "❌ build/flashread.bflt not found (needed to read the image from the device)"
     echo "   Build it first:  make docker-flashread-bflt"
+    echo "   (or use a release bundle: https://github.com/hubie/sn110/releases)"
     exit 1
 fi
 

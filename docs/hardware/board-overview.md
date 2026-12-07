@@ -84,6 +84,21 @@ capacitors of the power supply.
 | **Unknown** | RJ45 (SK5, bottom of the stacked jack) | Not identified yet |
 | **LCD** | 96x32 pixel panel | Status display (16x4 characters, CP437 font) |
 
+## Status LEDs
+
+LED1 to LED3 are on the component side, next to the Ethernet PHY (U10).
+What is known from watching them:
+
+| LED | Behaviour | Meaning |
+|-----|-----------|---------|
+| **LED1** | Flickers while the node boots, then stays solid green | Booted and running |
+| **LED2** | Flickers with network traffic | Network activity (not fully confirmed) |
+| **LED3** | Not observed yet | Unknown |
+
+A solid green LED1 is a quick check that the node has finished booting.
+If it never goes solid, see [Capacitor Replacement](capacitor-replacement.md)
+and [JTAG Recovery](../recovery/jtag-recovery.md).
+
 ## Datasheets
 
 - [NS7520 Data Sheet (DigiKey)](https://media.digikey.com/pdf/Data%20Sheets/Digi%20International%20PDFs/NS7520.pdf)
