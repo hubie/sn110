@@ -50,3 +50,8 @@ site/
 # Core dumps
 core
 *.core
+
+# Working notes (brainstorms, ideation, plans) stay local
+notes/brainstorms/
+notes/ideation/
+notes/plans/
