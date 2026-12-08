@@ -24,17 +24,21 @@ a specialized ARM-based network processor from the early 2000s.
     Strand Lighting logo. Unit B is kept on its factory firmware. The
     component-side photos (`board-top.jpg`, and the annotated one in
     [JTAG & Test Points](test-points.md)) show unit B; the
-    [back of the board](#back-of-the-board) photo shows unit A. Which unit
-    the details below come from is still being checked.
+    [back of the board](#back-of-the-board) photo shows unit A.
 
 
-| Item | Value |
-|------|-------|
-| **Manufacturer** | Strand Lighting |
-| **Part number** | 220-604-0 |
-| **Firmware label** | "V2.6.11" sticker on the flash chip (U5): the factory firmware version, not a board revision. This unit was running v2.10.5. |
-| **Date code** | 16/08/2004 |
-| **MAC prefix** | 00:E0:01 (Strand Lighting OUI) |
+| Item | Unit A (development) | Unit B (factory firmware) |
+|------|------|------|
+| **Manufacturer** | Strand Lighting | Strand Lighting |
+| **Part number** | 220-604-0 | Not recorded yet |
+| **Date code** | 16/08/2004 | Not recorded yet |
+| **Silkscreen** | `BHK-C-V-0 0439` next to the logo | Not recorded yet |
+| **Firmware label** | Not recorded yet | "V2.6.11" sticker on the flash chip (U5) |
+| **Strand firmware** | v2.10.7 when found; v2.10.5 in the backup bank | Not read yet (a [read-only dump](../getting-started/deploying.md#backing-up-a-node-first) will tell) |
+| **MAC prefix** | 00:E0:01 (Strand Lighting OUI) | 00:E0:01 |
+
+The sticker on the flash chip gives the firmware version that the factory
+put on the chip. It is not a board revision.
 
 ## Memory
 

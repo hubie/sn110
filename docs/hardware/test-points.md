@@ -1,7 +1,7 @@
 # JTAG & Test Points
 
 Where to connect a JTAG adapter, a meter or a bench supply on the SN110 main
-board (Strand p/n 220-604-0). For what to do once connected, see
+board. For what to do once connected, see
 [JTAG Recovery](../recovery/jtag-recovery.md).
 
 [![SN110 main board, component side, annotated](img/board-top-annotated.jpg)](img/board-top-annotated.jpg)
@@ -127,4 +127,4 @@ visible sign. See [Capacitor Replacement](capacitor-replacement.md).
 |---|---|
 | U5: Intel TE28F320C3-B | 4 MB, 16-bit, bottom-boot CFI flash (under the sticker). For the partition map, see [Flash Filesystem](../reference/flash-filesystem.md). |
 | U7, U15: Samsung K4S641632H SDRAM | 2 × 64 Mbit = 16 MB |
-| "V2.6.11" sticker on U5 | The factory firmware version, not a board revision |
+| "V2.6.11" sticker on U5 | The factory firmware version of this unit (unit B), not a board revision |
