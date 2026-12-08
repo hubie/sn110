@@ -34,11 +34,12 @@ a specialized ARM-based network processor from the early 2000s.
 | **Date code** | 16/08/2004 | Not recorded yet |
 | **Silkscreen** | `BHK-C-V-0 0439` next to the logo | Not recorded yet |
 | **Firmware label** | Not recorded yet | "V2.6.11" sticker on the flash chip (U5) |
-| **Strand firmware** | v2.10.7 when found; v2.10.5 in the backup bank | Not read yet (a [read-only dump](../getting-started/deploying.md#backing-up-a-node-first) will tell) |
+| **Strand firmware** | v2.10.7 when found; v2.10.5 in the backup bank | v2.10.7 in the main bank, v2.10.5 in the backup bank (read with a [read-only dump](../getting-started/deploying.md#backing-up-a-node-first)). The sticker version is not what the unit runs. |
 | **MAC prefix** | 00:E0:01 (Strand Lighting OUI) | 00:E0:01 |
 
-The sticker on the flash chip gives the firmware version that the factory
-put on the chip. It is not a board revision.
+The sticker on the flash chip is not a board revision, and it is not a
+reliable guide to the firmware either: unit B's says V2.6.11, but it runs
+v2.10.7. Read `/proc/version` or make a dump to find out.
 
 ## Memory
 
