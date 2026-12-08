@@ -115,7 +115,7 @@ so it only runs on Strand versions it has been tested on:
 | Strand version | Status |
 |----------------|--------|
 | v2.10.5 (kernel #257, 24 Nov 2004) | ✅ Tested |
-| v2.10.7 (kernel #28, 20 Dec 2004) | ⚠️ Not tested. The newest version seen so far; units that run it have v2.10.5 in the backup bank. |
+| v2.10.7 (kernel #28, 20 Dec 2004) | ❌ Does not work yet. The node stops responding within a minute of our daemon starting (tried 2026-12-08). Its kernel has a changed DMX driver (no transmit DMA). Do not use `ALLOW_UNTESTED_BASE=1` on it. The newest version seen so far; units that run it have v2.10.5 in the backup bank. |
 | v2.6.11 (kernel #27, 5 Sep 2003) | ⚠️ Not tested. The image builds and the boot-script changes apply, but it has not run on hardware. |
 
 `install.sh` refuses a base that is not on the tested list (the list is
