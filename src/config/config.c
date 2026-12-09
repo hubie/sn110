@@ -58,10 +58,12 @@ void config_defaults(node_config_t *config)
     config->ports[0].mode = DMX_MODE_TX;
     config->ports[0].protocol = PROTO_SACN;
     config->ports[0].universe = 1;
+    config->ports[0].artnet_universe = 0;
 
     config->ports[1].mode = DMX_MODE_TX;
     config->ports[1].protocol = PROTO_SACN;
     config->ports[1].universe = 2;
+    config->ports[1].artnet_universe = 1;
 
     config->addr_mode = ADDR_MODE_SENTINEL; /* will infer from nodeaddr */
     config->lcd_contrast = 32;  /* hardware range 0-63; 32 is a good mid-point */
@@ -248,6 +250,14 @@ int config_load(const char *path, node_config_t *config)
             config->ports[0].universe = atoi(v);
         else if (strcmp(k, "sacn_universe_1") == 0)
             config->ports[1].universe = atoi(v);
+        else if (strcmp(k, "artnet_universe_0") == 0) {
+            int val = atoi(v);
+            config->ports[0].artnet_universe = val < 0 ? 0 : (val > 32767 ? 32767 : val);
+        }
+        else if (strcmp(k, "artnet_universe_1") == 0) {
+            int val = atoi(v);
+            config->ports[1].artnet_universe = val < 0 ? 0 : (val > 32767 ? 32767 : val);
+        }
         else if (strcmp(k, "dmx1_label") == 0)
             strncpy(config->ports[0].label, v, 8);
         else if (strcmp(k, "dmx2_label") == 0)
@@ -311,12 +321,13 @@ static const char *protocol_name(int proto)
  * Keys we manage. When saving, we match existing lines by key and
  * update them in place, then append any that weren't already present.
  */
-#define NUM_MANAGED_KEYS 18
+#define NUM_MANAGED_KEYS 20
 
 static const char *managed_keys[NUM_MANAGED_KEYS] = {
     "nodeaddr", "hostname", "macaddr", "netmask", "gateway",
     "protocol", "dmx_holdtime",
     "sacn_universe_0", "sacn_universe_1",
+    "artnet_universe_0", "artnet_universe_1",
     "dmx_port0_mode", "dmx_port1_mode",
     "dmx1_label", "dmx2_label",
     "addr_mode", "lcd_contrast", "lcd_backlight",
@@ -374,6 +385,12 @@ static int format_key(char *buf, int bufsize, const char *key,
     if (strcmp(key, "sacn_universe_1") == 0)
         return snprintf(buf, bufsize, "sacn_universe_1 = %d\n",
                 config->ports[1].universe);
+    if (strcmp(key, "artnet_universe_0") == 0)
+        return snprintf(buf, bufsize, "artnet_universe_0 = %d\n",
+                config->ports[0].artnet_universe);
+    if (strcmp(key, "artnet_universe_1") == 0)
+        return snprintf(buf, bufsize, "artnet_universe_1 = %d\n",
+                config->ports[1].artnet_universe);
     if (strcmp(key, "dmx_port0_mode") == 0)
         return snprintf(buf, bufsize, "dmx_port0_mode = %s\n",
                 mode_name(config->ports[0].mode));

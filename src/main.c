@@ -24,6 +24,8 @@
 #include "sacn/sacn.h"
 #include "sacn/sacn_tx.h"
 #include "artnet/artnet.h"
+#include "artnet/artnet_merge.h"
+#include "artnet/artnet_subs.h"
 #include "shownet/shownet.h"
 #include "config/config.h"
 #include "lcd/lcd.h"
@@ -72,6 +74,22 @@ static uint32_t g_dmx_tx_count = 0;
 static uint32_t g_dmx_in_zero_count = 0;
 static uint32_t g_sacn_tx_count = 0;
 static int g_dmx_in_last_read = 0;
+
+/* Art-Net state (active only when protocol = artnet) */
+static int            g_artnet_sock = -1;
+static artnet_merge_t g_artnet_merge[DMX_MAX_PORTS];  /* per TX port */
+static artnet_sync_t  g_artnet_sync;
+static artnet_subs_t  g_artnet_subs;                  /* who to send DMX input to */
+static int            g_artnet_pending[DMX_MAX_PORTS]; /* merged data awaiting ArtSync */
+static uint8_t        g_artnet_seq[DMX_MAX_PORTS];    /* ArtDmx sequence for RX ports */
+static uint32_t       g_artnet_last_poll_ms = 0;
+static uint32_t       g_artnet_tx_count = 0;
+static uint32_t       g_artnet_poll_reply_count = 0;
+static uint16_t       g_artnet_report_counter = 0;
+
+/* Interface identity, refreshed once per second (DHCP may change the IP) */
+static uint32_t g_my_ip = 0;
+static uint8_t  g_my_mac[6];
 
 /* Hold timer tracking — set when source timeout first detected per port.
  * Read by both dmx_output_cycle() (blackout decision) and LCD state
@@ -123,21 +141,209 @@ static void handle_sacn_packet(const sacn_packet_t *pkt)
     }
 }
 
-static void handle_artnet_packet(const artnet_dmx_packet_t *pkt)
+/* ---- Art-Net ---------------------------------------------------------- */
+
+/* Copy a port's merged Art-Net data into the DMX output frame */
+static void artnet_commit(int port)
+{
+    memcpy(g_dmx_out[port].data, g_artnet_merge[port].data, DMX_UNIVERSE_SIZE);
+    g_dmx_out[port].length = g_artnet_merge[port].length;
+    g_dmx_out[port].priority = 0;           /* sACN-only concept */
+    g_dmx_out[port].last_update_ms = now_ms();
+    g_artnet_pending[port] = 0;
+}
+
+static void artnet_commit_pending(void)
 {
     int port;
-    g_artnet_rx_count++;
+    for (port = 0; port < DMX_MAX_PORTS; port++)
+        if (g_artnet_pending[port])
+            artnet_commit(port);
+}
+
+static void handle_artnet_dmx(const artnet_dmx_t *d, uint32_t from_ip)
+{
+    int port;
+    uint32_t t = now_ms();
+
+    /* The node receives its own unicast/looped ArtDmx (DMX inputs); a TX
+     * port on the same Port-Address must not echo it back out. */
+    if (from_ip == g_my_ip)
+        return;
+
     for (port = 0; port < DMX_MAX_PORTS; port++) {
-        if (g_config.ports[port].universe != pkt->universe)
-            continue;
         if (g_config.ports[port].mode != DMX_MODE_TX)
             continue;
+        if (g_config.ports[port].artnet_universe != d->port_address)
+            continue;
+        if (!artnet_merge_apply(&g_artnet_merge[port], from_ip, d->physical,
+                                d->sequence, d->data, d->length, t))
+            continue;                       /* third source or out of order */
 
-        memcpy(g_dmx_out[port].data, pkt->dmx_data, pkt->dmx_length);
-        g_dmx_out[port].length = pkt->dmx_length;
-        g_dmx_out[port].sequence = pkt->sequence;
-        g_dmx_out[port].last_update_ms = now_ms();
+        g_artnet_rx_count++;
+        artnet_sync_note_dmx(&g_artnet_sync, from_ip);
+        if (artnet_sync_buffering(&g_artnet_sync))
+            g_artnet_pending[port] = 1;     /* output on the next ArtSync */
+        else
+            artnet_commit(port);
     }
+}
+
+static int artnet_port_live(int port)
+{
+    uint32_t t = now_ms();
+    if (g_config.ports[port].mode == DMX_MODE_TX)
+        return g_dmx_out[port].last_update_ms > 0 &&
+               (t - g_dmx_out[port].last_update_ms) < SOURCE_TIMEOUT_MS;
+    if (g_config.ports[port].mode == DMX_MODE_RX)
+        return g_dmx_in[port].last_update_ms > 0 &&
+               (t - g_dmx_in[port].last_update_ms) < SOURCE_TIMEOUT_MS;
+    return 0;
+}
+
+/* Answer an ArtPoll: one ArtPollReply per port, unicast to the poller */
+static void handle_artnet_poll(const artnet_poll_t *poll, uint32_t from_ip)
+{
+    uint8_t reply[ARTNET_POLL_REPLY_LEN];
+    char long_name[64];
+    artnet_node_info_t node;
+    int port, sent = 0;
+
+    if (from_ip == g_my_ip)
+        return;                             /* our own subscriber poll */
+
+    snprintf(long_name, sizeof(long_name), "%s - Strand SN110, sn110dmx v" FW_VERSION,
+             g_config.hostname);
+    memset(&node, 0, sizeof(node));
+    node.ip = g_my_ip;
+    memcpy(node.mac, g_my_mac, 6);
+    node.short_name = g_config.hostname;
+    node.long_name = long_name;
+    node.fw_version = 0x0003;               /* 0.3.x */
+    node.dhcp_configured = (g_config.addr_mode == ADDR_MODE_DHCP);
+    node.report_counter = g_artnet_report_counter++;
+
+    for (port = 0; port < DMX_MAX_PORTS; port++) {
+        artnet_port_info_t info;
+        if (g_config.ports[port].mode == DMX_MODE_OFF)
+            continue;
+        info.mode = g_config.ports[port].mode;
+        info.port_address = g_config.ports[port].artnet_universe;
+        if (!artnet_poll_matches(poll, info.port_address))
+            continue;
+        info.data_active = artnet_port_live(port);
+        info.merging = info.mode == DMX_MODE_TX &&
+                       artnet_merge_is_merging(&g_artnet_merge[port], now_ms());
+        artnet_build_poll_reply(reply, &node, &info, port);
+        if (artnet_send(g_artnet_sock, from_ip, reply, ARTNET_POLL_REPLY_LEN) == 0) {
+            g_artnet_poll_reply_count++;
+            sent++;
+        }
+    }
+
+    /* A node with no active ports still announces itself (untargeted polls) */
+    if (sent == 0 && !poll->targeted) {
+        artnet_port_info_t none;
+        memset(&none, 0, sizeof(none));
+        none.mode = DMX_MODE_OFF;
+        artnet_build_poll_reply(reply, &node, &none, 0);
+        artnet_send(g_artnet_sock, from_ip, reply, ARTNET_POLL_REPLY_LEN);
+    }
+}
+
+static void handle_artnet_sync(uint32_t from_ip)
+{
+    int port, merging = 0;
+    uint32_t t = now_ms();
+
+    for (port = 0; port < DMX_MAX_PORTS; port++)
+        if (g_config.ports[port].mode == DMX_MODE_TX &&
+            artnet_merge_is_merging(&g_artnet_merge[port], t))
+            merging = 1;
+    if (artnet_sync_receive(&g_artnet_sync, from_ip, merging, t))
+        artnet_commit_pending();
+}
+
+/* Drain the Art-Net socket (bounded): one packet per loop cycle is too few
+ * for two universes at 44 Hz plus polls. */
+static void artnet_poll_socket(void)
+{
+    uint8_t buf[ARTNET_DMX_MAX_LEN + 32];
+    artnet_msg_t msg;
+    uint32_t from_ip;
+    int k, n;
+
+    for (k = 0; k < 32; k++) {
+        n = artnet_recv(g_artnet_sock, buf, sizeof(buf), &from_ip);
+        if (n < 0)
+            break;
+        switch (artnet_parse(buf, n, &msg)) {
+        case ARTNET_MSG_DMX:
+            handle_artnet_dmx(&msg.u.dmx, from_ip);
+            break;
+        case ARTNET_MSG_POLL:
+            handle_artnet_poll(&msg.u.poll, from_ip);
+            break;
+        case ARTNET_MSG_POLL_REPLY:
+            if (from_ip != g_my_ip)
+                artnet_subs_update(&g_artnet_subs, from_ip, &msg.u.reply, now_ms());
+            break;
+        case ARTNET_MSG_SYNC:
+            handle_artnet_sync(from_ip);
+            break;
+        default:
+            break;
+        }
+    }
+
+    /* Leave sync mode after 4 s without ArtSync; release anything buffered */
+    if (artnet_sync_tick(&g_artnet_sync, now_ms()))
+        artnet_commit_pending();
+}
+
+/* Poll the network for subscribers while any DMX input is active */
+static void artnet_subscriber_poll(void)
+{
+    uint8_t poll[ARTNET_POLL_LEN];
+    uint32_t t = now_ms(), bcast;
+    int port, any_rx = 0;
+
+    for (port = 0; port < DMX_MAX_PORTS; port++)
+        if (g_config.ports[port].mode == DMX_MODE_RX)
+            any_rx = 1;
+    if (!any_rx || g_my_ip == 0)
+        return;
+    if (g_artnet_last_poll_ms != 0 && t - g_artnet_last_poll_ms < ARTNET_POLL_INTERVAL_MS)
+        return;
+    g_artnet_last_poll_ms = t;
+
+    /* Directed broadcast for our subnet (ArtPoll may be broadcast) */
+    bcast = g_config.netmask ? (g_my_ip | ~g_config.netmask) : 0xFFFFFFFFu;
+    artnet_build_poll(poll);
+    artnet_send(g_artnet_sock, bcast, poll, ARTNET_POLL_LEN);
+}
+
+/* Unicast one ArtDmx from DMX input port to each subscriber of its address */
+static int artnet_send_input(int port, const uint8_t *data, int len)
+{
+    uint8_t pkt[ARTNET_DMX_MAX_LEN];
+    uint32_t ips[ARTNET_MAX_SUBS];
+    int i, n, plen, sent = 0;
+
+    n = artnet_subs_lookup(&g_artnet_subs, g_config.ports[port].artnet_universe,
+                           ips, ARTNET_MAX_SUBS, now_ms());
+    if (n == 0)
+        return 0;                           /* no subscribers: nothing to send */
+
+    if (++g_artnet_seq[port] == 0)
+        g_artnet_seq[port] = 1;             /* 1..255; 0 means "no sequencing" */
+    plen = artnet_build_dmx(pkt, g_artnet_seq[port], (uint8_t)port,
+                            g_config.ports[port].artnet_universe, data, len);
+    for (i = 0; i < n; i++)
+        if (artnet_send(g_artnet_sock, ips[i], pkt, plen) == 0)
+            sent++;
+    g_artnet_tx_count += sent;
+    return sent > 0 ? 0 : -1;
 }
 
 static void handle_shownet_packet(const shownet_packet_t *pkt)
@@ -354,6 +560,27 @@ static void dmx_output_cycle(const dmx_ops_t *ops, int *fds,
 
 #define SACN_KEEPALIVE_MS 900  /* Re-send if no change within 900ms */
 
+/* Send one DMX input frame in the active protocol. Returns 0 if sent. */
+static int send_input(int port, const uint8_t *data, int len)
+{
+    if (g_config.active_protocol == PROTO_ARTNET && g_artnet_sock >= 0)
+        return artnet_send_input(port, data, len);
+    if (g_sacn_tx_active[port]) {
+        if (sacn_tx_send(&g_sacn_tx[port], data, len) == 0) {
+            g_sacn_tx_count++;
+            return 0;
+        }
+    }
+    return -1;
+}
+
+static int input_enabled(int port)
+{
+    if (g_config.active_protocol == PROTO_ARTNET)
+        return g_artnet_sock >= 0;
+    return g_sacn_tx_active[port];
+}
+
 static void dmx_input_cycle(const dmx_ops_t *ops, int *fds)
 {
     uint32_t t = now_ms();
@@ -365,7 +592,7 @@ static void dmx_input_cycle(const dmx_ops_t *ops, int *fds)
             continue;
         if (g_config.ports[i].mode != DMX_MODE_RX)
             continue;
-        if (!g_sacn_tx_active[i])
+        if (!input_enabled(i))
             continue;
 
         /* Non-blocking read from DMX port */
@@ -377,11 +604,8 @@ static void dmx_input_cycle(const dmx_ops_t *ops, int *fds)
             if (g_dmx_in[i].length > 0 &&
                 (t - g_dmx_in_last_send[i]) > SACN_KEEPALIVE_MS) {
                 /* Re-send last data as keep-alive */
-                if (sacn_tx_send(&g_sacn_tx[i], g_dmx_in[i].data,
-                                 g_dmx_in[i].length) == 0) {
+                if (send_input(i, g_dmx_in[i].data, g_dmx_in[i].length) == 0)
                     g_dmx_in_last_send[i] = t;
-                    g_sacn_tx_count++;
-                }
             }
             continue;
         }
@@ -398,11 +622,9 @@ static void dmx_input_cycle(const dmx_ops_t *ops, int *fds)
         g_dmx_in[i].length = n;
         g_dmx_in[i].last_update_ms = t;
 
-        /* Send sACN */
-        if (sacn_tx_send(&g_sacn_tx[i], frame, n) == 0) {
+        /* Send in the active protocol */
+        if (send_input(i, frame, n) == 0)
             g_dmx_in_last_send[i] = t;
-            g_sacn_tx_count++;
-        }
     }
 }
 
@@ -440,6 +662,36 @@ static void poll_dhcp_ip(void)
 }
 #endif
 
+/*
+ * Refresh the interface IP and MAC reported in ArtPollReply. The IP comes
+ * from eth0 (it may differ from the configured one under DHCP).
+ */
+static void refresh_identity(void)
+{
+#ifndef HOST_BUILD
+    uint32_t ip = detect_ip();
+    g_my_ip = ip ? ip : g_config.ip_addr;
+    {
+        struct ifreq ifr;
+        int fd = socket(AF_INET, SOCK_DGRAM, 0);
+        if (fd >= 0) {
+            memset(&ifr, 0, sizeof(ifr));
+            memcpy(ifr.ifr_name, "eth0", 5);
+            if (ioctl(fd, SIOCGIFHWADDR, &ifr) == 0)
+                memcpy(g_my_mac, ifr.ifr_hwaddr.sa_data, 6);
+            close(fd);
+        }
+    }
+#else
+    g_my_ip = g_config.ip_addr;
+#endif
+    {
+        static const uint8_t zero[6] = {0};
+        if (memcmp(g_my_mac, zero, 6) == 0)
+            memcpy(g_my_mac, g_config.mac, 6);
+    }
+}
+
 int main(int argc, char *argv[])
 {
     const char *config_path = CONFIG_FILE_PATH;
@@ -468,7 +720,8 @@ int main(int argc, char *argv[])
     for (i = 0; i < DMX_MAX_PORTS; i++) {
         const char *mode_str = g_config.ports[i].mode == DMX_MODE_TX ? "TX" :
                                g_config.ports[i].mode == DMX_MODE_RX ? "RX" : "OFF";
-        LOG("Port %d: universe %d, mode %s", i, g_config.ports[i].universe, mode_str);
+        LOG("Port %d: sACN universe %d, Art-Net address %d, mode %s", i,
+            g_config.ports[i].universe, g_config.ports[i].artnet_universe, mode_str);
     }
 
     /* Initialize shared state */
@@ -477,6 +730,13 @@ int main(int argc, char *argv[])
     memset(g_sacn_tx_active, 0, sizeof(g_sacn_tx_active));
     memset(g_dmx_in_last_send, 0, sizeof(g_dmx_in_last_send));
     memset(g_hold_start_ms, 0, sizeof(g_hold_start_ms));
+    for (i = 0; i < DMX_MAX_PORTS; i++)
+        artnet_merge_init(&g_artnet_merge[i]);
+    artnet_sync_init(&g_artnet_sync);
+    artnet_subs_init(&g_artnet_subs);
+    memset(g_artnet_pending, 0, sizeof(g_artnet_pending));
+    memset(g_artnet_seq, 0, sizeof(g_artnet_seq));
+    refresh_identity();
 
     /* Install signal handlers for clean shutdown */
     signal(SIGTERM, signal_handler);
@@ -495,7 +755,8 @@ int main(int argc, char *argv[])
         if (sacn_sock < 0)
             LOG("WARNING: failed to init sACN socket");
     } else if (g_config.active_protocol == PROTO_ARTNET) {
-        artnet_sock = artnet_init(g_config.ip_addr, g_config.mac);
+        artnet_sock = artnet_init();
+        g_artnet_sock = artnet_sock;
         if (artnet_sock < 0)
             LOG("WARNING: failed to init Art-Net");
     } else if (g_config.active_protocol == PROTO_SHOWNET) {
@@ -526,8 +787,9 @@ int main(int argc, char *argv[])
                 i, dev, dmx_fds[i], port_mode, rc);
         }
 
-        /* Initialize sACN transmitter for RX-mode ports */
-        if (port_mode == DMX_MODE_RX) {
+        /* sACN transmitter for RX-mode ports (Art-Net inputs use the
+         * Art-Net socket and the subscriber table instead) */
+        if (port_mode == DMX_MODE_RX && g_config.active_protocol == PROTO_SACN) {
             char src_name[64];
             snprintf(src_name, sizeof(src_name), "SN110 Port %d", i);
             if (sacn_tx_init(&g_sacn_tx[i], g_config.ports[i].universe,
@@ -565,9 +827,8 @@ int main(int argc, char *argv[])
             }
         }
         if (artnet_sock >= 0) {
-            artnet_dmx_packet_t artnet_pkt;
-            if (artnet_receive(artnet_sock, &artnet_pkt) == 0)
-                handle_artnet_packet(&artnet_pkt);
+            artnet_poll_socket();
+            artnet_subscriber_poll();
         }
         if (shownet_sock >= 0) {
             shownet_packet_t shownet_pkt;
@@ -581,7 +842,7 @@ int main(int argc, char *argv[])
         /* Write DMX output each cycle */
         dmx_output_cycle(ops, dmx_fds, dmx_last_write);
 
-        /* Read DMX input and send sACN each cycle */
+        /* Read DMX input and send it (sACN or Art-Net) each cycle */
         dmx_input_cycle(ops, dmx_fds);
 
         /* Periodic debug dump every ~5 seconds — write to file */
@@ -608,9 +869,18 @@ int main(int argc, char *argv[])
 
                 /* Also write to /tmp/dbg.txt for easy retrieval */
                 dlen = snprintf(dbg, sizeof(dbg),
+                    "my_ip=%u.%u.%u.%u cfg_ip=%u.%u.%u.%u mac=%02x:%02x:%02x:%02x:%02x:%02x\n"
+                    "artnet_rx=%d artnet_tx=%d artnet_replies=%d\n"
                     "sacn_rx=%d dmx_tx=%d sacn_tx=%d rd=%d\n"
                     "out0=%d,%d,%d len=%d out1=%d,%d,%d len=%d\n"
                     "in0=%d,%d,%d len=%d in1=%d,%d,%d len=%d\n",
+                    (unsigned)(g_my_ip >> 24), (unsigned)(g_my_ip >> 16) & 0xFF,
+                    (unsigned)(g_my_ip >> 8) & 0xFF, (unsigned)g_my_ip & 0xFF,
+                    (unsigned)(g_config.ip_addr >> 24), (unsigned)(g_config.ip_addr >> 16) & 0xFF,
+                    (unsigned)(g_config.ip_addr >> 8) & 0xFF, (unsigned)g_config.ip_addr & 0xFF,
+                    g_my_mac[0], g_my_mac[1], g_my_mac[2], g_my_mac[3], g_my_mac[4], g_my_mac[5],
+                    (int)g_artnet_rx_count, (int)g_artnet_tx_count,
+                    (int)g_artnet_poll_reply_count,
                     (int)g_sacn_rx_count, (int)g_dmx_tx_count,
                     (int)g_sacn_tx_count, g_dmx_in_last_read,
                     g_dmx_out[0].data[0], g_dmx_out[0].data[1],
@@ -645,6 +915,7 @@ int main(int argc, char *argv[])
                        sizeof(ls.hostname));
                 ls.hostname[sizeof(ls.hostname) - 1] = '\0';
                 poll_dhcp_ip();
+                refresh_identity();
                 ls.ip_addr = g_config.ip_addr;
                 memcpy(ls.mac, g_config.mac, 6);
                 ls.addr_mode = g_config.addr_mode;
@@ -653,7 +924,10 @@ int main(int argc, char *argv[])
                 for (p = 0; p < DMX_MAX_PORTS; p++) {
                     uint32_t age;
                     ls.port[p].mode = g_config.ports[p].mode;
-                    ls.port[p].universe = g_config.ports[p].universe;
+                    ls.port[p].artnet = (g_config.active_protocol == PROTO_ARTNET);
+                    ls.port[p].universe = ls.port[p].artnet
+                        ? g_config.ports[p].artnet_universe
+                        : g_config.ports[p].universe;
 
                     if (g_config.ports[p].mode == DMX_MODE_TX) {
                         /* TX port: receiving sACN → outputting DMX */

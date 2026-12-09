@@ -20,6 +20,8 @@ protocol = sacn
 dmx_holdtime = 15
 sacn_universe_0 = 1
 sacn_universe_1 = 2
+artnet_universe_0 = 0
+artnet_universe_1 = 1
 dmx_port0_mode = tx
 dmx_port1_mode = tx
 dmx1_label =
@@ -35,6 +37,10 @@ boottest = Off
 dmx = 1 off 1 512 1
 dmx = 2 off 1 512 1
 ```
+
+`protocol` is `sacn` or `artnet`. `sacn_universe_N` (1–63999) and
+`artnet_universe_N` (Art-Net Port-Address, 0–32767) are kept separately;
+the daemon uses the one for the active protocol.
 
 `nodeaddr = 0` means DHCP (Strand's convention, which `nodecfg process`
 turns into a `pump` call). `lcd_backlight` is written as `On`/`Off` (Strand's
