@@ -115,21 +115,33 @@ so it only runs on Strand versions it has been tested on:
 | Strand version | Status |
 |----------------|--------|
 | v2.10.5 (kernel #257, 24 Nov 2004) | ✅ Tested |
-| v2.10.7 (kernel #28, 20 Dec 2004) | ❌ Does not work yet. The node stops responding within a minute of our daemon starting (tried 2026-12-08). Its kernel has a changed DMX driver (no transmit DMA). Do not use `ALLOW_UNTESTED_BASE=1` on it. The newest version seen so far; units that run it have v2.10.5 in the backup bank. |
+| v2.10.7 (kernel #28, 20 Dec 2004) | ⚠️ Not tested yet with the kernel stack fix. Without it, the node hung within seconds of DMX output (see [the write-up](../solutions/runtime-errors/kernel-stack-bug-hang.md)). Units that run v2.10.7 usually have v2.10.5 in the backup bank, and the installer uses that. |
 | v2.6.11 (kernel #27, 5 Sep 2003) | ⚠️ Not tested. The image builds and the boot-script changes apply, but it has not run on hardware. |
+
+The installer looks for a tested Strand image in the main bank, the backup
+bank and the copies it saved earlier, and builds on the first one it finds.
+So a node that runs an untested version still gets a tested base when one of
+its banks holds one. The plan screen shows which image it uses, and why.
 
 `install.sh` refuses a base that is not on the tested list (the list is
 `TESTED_BASES` in `tools/make_chk.py`, by SHA-256 of the image). To try an
 untested version anyway, run it with `ALLOW_UNTESTED_BASE=1`. The plan then
 shows a warning before you confirm. If it works, please report it so it can
 be added to the list. `restore.sh` is not limited by this list: it only puts
-Strand's own firmware back.
+Strand's own firmware back. It puts back the node's **original** Strand
+firmware: the first Strand image the tools saw in its main bank (recorded in
+`~/.sn110/bases/<mac>/original.txt`).
+
+Every build also fixes a bug in Strand's compiled kernel code that can hang
+a node while DMX output runs. See
+[Node hangs with DMX output](../solutions/runtime-errors/kernel-stack-bug-hang.md).
 
 !!! danger "The base must match the firmware your board runs"
     The base image's kernel must be **at least as new as the kernel on the
-    node**. An older kernel may not support the board, and the bootloader
-    starts any image with a valid checksum. `install.sh` and `restore.sh`
-    check this before flashing and refuse an older kernel.
+    node**, or be the kernel of a tested Strand version (that kernel has run
+    on this hardware). An unknown older kernel may not support the board,
+    and the bootloader starts any image with a valid checksum. `install.sh`
+    and `restore.sh` check this before flashing.
 
 A JTAG flash dump still works as a source (`python3 tools/extract_chk.py
 <flash_dump.bin>`), and is the way in when a node does not boot at all;

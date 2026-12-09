@@ -81,6 +81,7 @@ nav:
   - Solutions:
     - "Brick: kernel data lost in .chk images": solutions/integration-issues/chk-image-kernel-data-brick.md
     - "File changes lost on reboot": solutions/integration-issues/ram-filesystem-persistence-across-reboot.md
+    - "Node hangs with DMX output (kernel stack bug)": solutions/runtime-errors/kernel-stack-bug-hang.md
 
 extra:
   social:
