@@ -58,6 +58,9 @@ import socket
 import struct
 import sys
 import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from kernel_fix import fix_late_allocs  # noqa: E402
 import zlib
 
 DEFAULT_BASE = 'dump/official-firmware/sn110-2_10_5.chk'
@@ -649,6 +652,9 @@ def main():
                              "(by default /etc/rc is patched so only our daemon drives the LCD)")
     parser.add_argument('--file', action='append', default=[], metavar='/DEST=SRC[:MODE]',
                         help='Create or replace a file in the image (repeatable)')
+    parser.add_argument('--no-kernel-fix', action='store_true',
+                        help='Do not fix the kernel stack bug (see tools/kernel_fix.py); '
+                             'for testing only')
     parser.add_argument('--verify-only', action='store_true',
                         help='Only verify the base .chk checksum, then exit')
     parser.add_argument('--info', action='store_true',
@@ -685,6 +691,9 @@ def main():
         print(f"FS offset:  0x{find_fs_offset(data):X}")
         print(f"Checksum:   {'✅ valid' if ok else '❌ INVALID'} "
               f"(stored 0x{stored:08X}, computed 0x{computed:08X})")
+        _, sites = fix_late_allocs(data[KERNEL_OFFSET:find_fs_offset(data)], KERNEL_OFFSET)
+        print(f"Stack bug:  {len(sites)} kernel functions store locals before "
+              f"allocating them (fixed when an image is built)")
         sys.exit(0 if ok and len(data) <= MAX_CHK_SIZE else 1)
 
     if args.verify_only:
@@ -702,6 +711,20 @@ def main():
     print(f"  Kernel: {fs_offset - KERNEL_OFFSET} bytes code + {len(base) - gz_end} bytes "
           f"data after the filesystem — {kernel_version(base)[0]}")
     print(f"  Filesystem: {len(fs_bytes)} bytes ({sb['ninodes']} inodes, {sb['nzones']} zones)")
+
+    # Fix the kernel stack bug (tools/kernel_fix.py). Without this, an
+    # interrupt at the wrong moment corrupts a local variable, and with DMX
+    # output running the node can hang within minutes.
+    if not args.no_kernel_fix:
+        code, sites = fix_late_allocs(bytes(base[KERNEL_OFFSET:fs_offset]), KERNEL_OFFSET)
+        base = bytearray(base)
+        base[KERNEL_OFFSET:fs_offset] = code
+        base = bytes(base)
+        fixed = sum(1 for s in sites if s[3])
+        print(f"  Kernel stack bug: fixed {fixed} functions")
+        for push, _, _, ok, why in sites:
+            if not ok:
+                print(f"  ⚠️  Could not fix the function at 0x{push:X}: {why}")
 
     # Files to put into the image: (destination path, source file, mode)
     files = [('/usr/bin/lxnetdmx', args.firmware, 0o755)]
