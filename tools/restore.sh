@@ -16,8 +16,10 @@
 # Changes persist across power cycles.
 #
 # By default the Strand image comes from the node itself
-# (tools/fetch_device_base.py): the Strand firmware the current install was
-# built on, from the saved copy in ~/.sn110/bases/<mac>/ or the backup bank.
+# (tools/fetch_device_base.py): the node's original Strand firmware (the
+# first Strand image seen in its main bank, saved in ~/.sn110/bases/<mac>/),
+# or else the Strand firmware the current install was built on, from a saved
+# copy or the backup bank.
 # Set ORIGINAL_CHK=<file.chk> to use an image you already have. Before
 # flashing, the device's /proc/version is
 # checked over telnet: as a precaution, an image with an older kernel than
@@ -83,7 +85,7 @@ if [ "$FETCH_BASE" = 1 ]; then
     echo ""
     echo "Reading the base firmware from the device..."
     rm -f "$STATUS"
-    if ! python3 tools/fetch_device_base.py "$IP" --output "$ORIGINAL_CHK" --status "$STATUS"; then
+    if ! python3 tools/fetch_device_base.py "$IP" --purpose restore --output "$ORIGINAL_CHK" --status "$STATUS"; then
         echo "  ❌ Could not get a Strand image for this node."
         echo "     To use an image you already have:  ORIGINAL_CHK=<file.chk> $0 $IP"
         exit 1

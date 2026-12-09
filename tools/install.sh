@@ -215,6 +215,7 @@ echo "      MAIN bank (the firmware it boots)"
 if [ "$FETCH_BASE" = 1 ]; then
     echo "      replacing: $NODE_MAIN_DESC"
     echo "      built on:  $NODE_BASE_DESC"
+    echo "                 ($NODE_BASE_WHY)"
 else
     echo "      built on:  $BASE_CHK"
 fi
