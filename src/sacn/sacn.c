@@ -188,6 +188,8 @@ int sacn_receive(int sock_fd, sacn_packet_t *pkt)
         s_recv_neg++;
     }
 
+    if (n <= 0)
+        return RX_NONE;
     if (n < SACN_MIN_PACKET_LEN)
         return -1;
 

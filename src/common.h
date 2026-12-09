@@ -24,6 +24,11 @@
 #define SOURCE_TIMEOUT_MS   2500
 
 /* DMX constants */
+/* A protocol receive function returns this when no packet is waiting, so the
+ * main loop can read every waiting packet in one pass (see main.c). */
+#define RX_NONE             (-2)
+#define RX_MAX_PER_PASS     64   /* packets per socket per loop pass, at most */
+
 #define DMX_UNIVERSE_SIZE   512
 #define DMX_MAX_PORTS       2
 
