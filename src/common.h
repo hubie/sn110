@@ -86,7 +86,12 @@ typedef struct {
     int      protocol;        /* PROTO_* — which protocol feeds this port */
     uint16_t universe;        /* Universe number (1-based for sACN, 0-based for Art-Net) */
     char     label[9];        /* 8-char label + null */
+    uint8_t  rate;            /* TX frames per second; 0 = as fast as possible */
 } port_config_t;
+
+/* Highest output rate a port can be set to. 0 and anything from here up
+ * mean "as fast as possible" (about 39 frames/s, see dmx_ioctl.h). */
+#define DMX_RATE_MAX        40
 
 /* Global node configuration */
 typedef struct {

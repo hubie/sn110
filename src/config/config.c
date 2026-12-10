@@ -179,6 +179,16 @@ int parse_backlight(const char *str)
     return LCD_BACKLIGHT_ON;
 }
 
+int parse_rate(const char *str)
+{
+    int val;
+
+    if (eq_nocase(str, "max"))
+        return 0;
+    val = atoi(str);
+    return (val <= 0 || val >= DMX_RATE_MAX) ? 0 : val;
+}
+
 const char *backlight_name(int mode)
 {
     switch (mode) {
@@ -252,6 +262,10 @@ int config_load(const char *path, node_config_t *config)
             strncpy(config->ports[0].label, v, 8);
         else if (strcmp(k, "dmx2_label") == 0)
             strncpy(config->ports[1].label, v, 8);
+        else if (strcmp(k, "dmx1_rate") == 0)
+            config->ports[0].rate = parse_rate(v);
+        else if (strcmp(k, "dmx2_rate") == 0)
+            config->ports[1].rate = parse_rate(v);
         else if (strcmp(k, "dmx_port0_mode") == 0)
             config->ports[0].mode = parse_mode(v);
         else if (strcmp(k, "dmx_port1_mode") == 0)
@@ -311,7 +325,7 @@ static const char *protocol_name(int proto)
  * Keys we manage. When saving, we match existing lines by key and
  * update them in place, then append any that weren't already present.
  */
-#define NUM_MANAGED_KEYS 18
+#define NUM_MANAGED_KEYS 20
 
 static const char *managed_keys[NUM_MANAGED_KEYS] = {
     "nodeaddr", "hostname", "macaddr", "netmask", "gateway",
@@ -320,7 +334,8 @@ static const char *managed_keys[NUM_MANAGED_KEYS] = {
     "dmx_port0_mode", "dmx_port1_mode",
     "dmx1_label", "dmx2_label",
     "addr_mode", "lcd_contrast", "lcd_backlight",
-    "dmx1_slot_monitor", "dmx2_slot_monitor"
+    "dmx1_slot_monitor", "dmx2_slot_monitor",
+    "dmx1_rate", "dmx2_rate"
 };
 
 /* Key names written by older builds; dropped on save (replaced above). */
@@ -399,6 +414,12 @@ static int format_key(char *buf, int bufsize, const char *key,
         return snprintf(buf, bufsize, "lcd_backlight = %s\n",
                 (m >= LCD_BACKLIGHT_OFF && m <= LCD_BACKLIGHT_AUTO) ?
                 strand_name[m - LCD_BACKLIGHT_OFF] : "On");
+    }
+    if (strcmp(key, "dmx1_rate") == 0 || strcmp(key, "dmx2_rate") == 0) {
+        int r = config->ports[key[3] - '1'].rate;
+        if (r == 0)
+            return snprintf(buf, bufsize, "%s = max\n", key);
+        return snprintf(buf, bufsize, "%s = %d\n", key, r);
     }
     if (strcmp(key, "dmx1_slot_monitor") == 0)
         return snprintf(buf, bufsize, "dmx1_slot_monitor = %d\n",

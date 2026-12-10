@@ -19,8 +19,10 @@ typedef struct dmx_ops {
     /* Open a DMX port. Returns fd >= 0 on success, -1 on error. */
     int (*open)(const char *device);
 
-    /* Set port mode (tx, rx, off, etc). Returns 0 on success. */
-    int (*set_mode)(int fd, int mode);
+    /* Set port mode (tx, rx, off, etc). rate is the TX output rate in
+     * frames per second (0 = as fast as possible); other modes ignore it.
+     * Returns 0 on success. */
+    int (*set_mode)(int fd, int mode, int rate);
 
     /* Write a complete DMX frame (up to 512 bytes). Returns bytes written. */
     int (*write_frame)(int fd, const uint8_t *data, int len);

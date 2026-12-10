@@ -521,9 +521,10 @@ int main(int argc, char *argv[])
             continue;
         }
         {
-            int rc = ops->set_mode(dmx_fds[i], port_mode);
-            LOG("Port %d: %s fd=%d mode=%d ioctl=%d",
-                i, dev, dmx_fds[i], port_mode, rc);
+            int rate = g_config.ports[i].rate;
+            int rc = ops->set_mode(dmx_fds[i], port_mode, rate);
+            LOG("Port %d: %s fd=%d mode=%d rate=%d ioctl=%d",
+                i, dev, dmx_fds[i], port_mode, rate, rc);
         }
 
         /* Initialize sACN transmitter for RX-mode ports */
