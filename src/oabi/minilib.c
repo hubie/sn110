@@ -792,3 +792,62 @@ int raise(int sig)
     _exit(99);
     return 0; /* unreachable */
 }
+
+/* ------------------------------------------------------------------ */
+/* Integer division helpers (replace libgcc's; see udivmod.h)          */
+/* ------------------------------------------------------------------ */
+
+#include "udivmod.h"
+
+unsigned int __udivsi3(unsigned int n, unsigned int d)
+{
+    unsigned int r;
+    return sn110_udivmod(n, d, &r);
+}
+
+int __divsi3(int n, int d)
+{
+    int r;
+    return sn110_idivmod(n, d, &r);
+}
+
+unsigned int __umodsi3(unsigned int n, unsigned int d)
+{
+    unsigned int r;
+    sn110_udivmod(n, d, &r);
+    return r;
+}
+
+int __modsi3(int n, int d)
+{
+    int r;
+    sn110_idivmod(n, d, &r);
+    return r;
+}
+
+unsigned int __aeabi_uidiv(unsigned int n, unsigned int d)
+{
+    unsigned int r;
+    return sn110_udivmod(n, d, &r);
+}
+
+int __aeabi_idiv(int n, int d)
+{
+    int r;
+    return sn110_idivmod(n, d, &r);
+}
+
+/* The *divmod helpers return the quotient in r0 and the remainder in r1,
+ * which is how a 64-bit return value is passed (low word in r0). */
+unsigned long long __aeabi_uidivmod(unsigned int n, unsigned int d)
+{
+    unsigned int r, q = sn110_udivmod(n, d, &r);
+    return (unsigned long long)q | ((unsigned long long)r << 32);
+}
+
+long long __aeabi_idivmod(int n, int d)
+{
+    int r, q = sn110_idivmod(n, d, &r);
+    return (long long)((unsigned long long)(unsigned int)q |
+                       ((unsigned long long)(unsigned int)r << 32));
+}
