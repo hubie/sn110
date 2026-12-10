@@ -60,7 +60,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from kernel_fix import fix_late_allocs  # noqa: E402
+from kernel_fix import fix_late_allocs, fix_reset  # noqa: E402
 import zlib
 
 DEFAULT_BASE = 'dump/official-firmware/sn110-2_10_5.chk'
@@ -680,7 +680,7 @@ def main():
     parser.add_argument('--file', action='append', default=[], metavar='/DEST=SRC[:MODE]',
                         help='Create or replace a file in the image (repeatable)')
     parser.add_argument('--no-kernel-fix', action='store_true',
-                        help='Do not fix the kernel stack bug (see tools/kernel_fix.py); '
+                        help='Do not fix the kernel stack bug or the reboot hang (see tools/kernel_fix.py); '
                              'for testing only')
     parser.add_argument('--verify-only', action='store_true',
                         help='Only verify the base .chk checksum, then exit')
@@ -721,6 +721,10 @@ def main():
         _, sites = fix_late_allocs(data[KERNEL_OFFSET:find_fs_offset(data)], KERNEL_OFFSET)
         print(f"Stack bug:  {len(sites)} kernel functions store locals before "
               f"allocating them (fixed when an image is built)")
+        status = fix_reset(data, find_fs_offset(data))[1]
+        print("Reboot:     " + {'fixed': 'can hang after a software reboot (fixed when an image is built)',
+                                'already fixed': 'reboot hang already fixed'}.get(
+                                    status, f'reboot hang cannot be fixed in this image ({status})'))
         sys.exit(0 if ok and len(data) <= MAX_CHK_SIZE else 1)
 
     if args.verify_only:
@@ -752,6 +756,14 @@ def main():
         for push, _, _, ok, why in sites:
             if not ok:
                 print(f"  ⚠️  Could not fix the function at 0x{push:X}: {why}")
+        # Reboot hang (tools/kernel_fix.py, fix_reset): reset from a loop in
+        # flash, so the watchdog never resets the chip during an SDRAM burst.
+        base, status = fix_reset(base, fs_offset)
+        if status in ('fixed', 'already fixed'):
+            print(f"  Kernel reboot hang: {status}")
+        else:
+            print(f"  ⚠️  Kernel reboot hang not fixed ({status}): software reboots can "
+                  f"hang until the node is switched off and on")
 
     # Files to put into the image: (destination path, source file, mode)
     files = [('/usr/bin/lxnetdmx', args.firmware, 0o755)]

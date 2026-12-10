@@ -218,12 +218,16 @@ The script:
 After the reboot, the open firmware runs permanently.
 
 !!! warning "If the node does not come back, power-cycle it"
-    The reboot at the end of an update often stops before the node comes
-    back: the LCD freezes and the node does not answer on the network. We are
-    still looking into why. **Wait 3 minutes after the installer says "Flash
-    update triggered"**, then switch the node off and on again (unplug the
-    PoE cable for about 10 seconds). By then the update is written, so this
-    is safe.
+    The reboot at the end of an update can stop before the node comes back:
+    the LCD freezes and the node does not answer on the network. This is a
+    fault in Strand's kernel: about 2 software reboots in 5 hang
+    ([details](../solutions/runtime-errors/reboot-hang-sdram-burst.md)). The
+    open firmware fixes it, but the reboot at the end of an update still runs
+    the kernel the node had *before* the update. So the first install from
+    Strand's firmware, or from an older open firmware build, can still hang.
+    **Wait 3 minutes after the installer says "Flash update triggered"**,
+    then switch the node off and on again (unplug the PoE cable for about 10
+    seconds). By then the update is written, so this is safe.
 
     To check: run `./tools/install.sh <node-ip>` again. If it says the main
     bank "already holds exactly this image", the install is complete.

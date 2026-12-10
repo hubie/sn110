@@ -161,3 +161,77 @@ def fix_late_allocs(code, base=0):
         out[first + 4:last + 4] = out[first:last]  # move the gap down one slot
         out[first:first + 4] = sub_word
     return bytes(out), sites
+
+
+# ---------------------------------------------------------------------------
+# Reboot hang: the watchdog reset can leave the SDRAM driving the data bus.
+#
+# Strand's reboot (`nodecfg reboot now`) arms the NS7520 watchdog and calls
+# reboot(). The kernel's hard_reset_now() is just `b .`: the CPU spins in
+# SDRAM until the watchdog resets the chip. The bootloader sets the SDRAM to
+# full-page bursts, and a full-page burst only ends with a burst-terminate
+# command. The watchdog resets the NS7520 but not the SDRAM chip. If the
+# reset comes in the middle of a burst, the SDRAM goes on putting data on the
+# bus. The CPU then cannot read the boot code from flash, and the node hangs
+# until it is switched off. On unit A this happened in 2 of 5 reboots
+# (2026-12-10). On the hung node, JTAG reads of any address returned kernel
+# code that changed on every read, with every chip select at its reset value.
+#
+# The fix: hard_reset_now() turns interrupts off and spins in a loop in the
+# flash instead. The watchdog then resets the chip while the CPU only reads
+# flash, so no SDRAM burst can be in progress.
+#
+# The loop is the bootloader's delay loop at the start of the backup bank
+# (flash 0x1000100C: `subs r1, r1, #1; bge 0x1000100C`). The bootloader is
+# part of every Strand image, at the same place, and is the same in every
+# version we have. With r1 = 0x7FFFFFFF the loop runs for minutes; the
+# watchdog (armed by nodecfg, timeout about 2 s) fires long before.
+# ---------------------------------------------------------------------------
+
+HARD_RESET_NOW = (0xE1A0C00D,   # mov ip, sp
+                  0xE92DD800,   # push {fp, ip, lr, pc}
+                  0xE24CB004,   # sub fp, ip, #4
+                  0xEAFFFFFE)   # b .
+FLASH_LOOP = 0x1000100C         # flash address of the bootloader delay loop
+FLASH_LOOP_OFFSET = 0x100C      # the same loop in an image (.chk offset)
+FLASH_LOOP_CODE = (0xE2511001,  # subs r1, r1, #1
+                   0xAAFFFFFD)  # bge  .-4
+HARD_RESET_FIXED = (0xE321F0D3,  # msr cpsr_c, #0xD3   (SVC mode, IRQ and FIQ off)
+                    0xE3E01102,  # mvn r1, #0x80000000 (r1 = 0x7FFFFFFF)
+                    0xE51FF004,  # ldr pc, [pc, #-4]   (jump to the next word)
+                    FLASH_LOOP)
+
+
+def _words(seq):
+    return struct.pack(f'<{len(seq)}I', *seq)
+
+
+def fix_reset(image, kernel_end=None):
+    """Return (image, status) with hard_reset_now() patched as described above.
+
+    image is a whole .chk image (RAM address = offset in the image).
+    status is 'fixed', 'already fixed', 'not found' (no single
+    hard_reset_now() in the kernel) or 'no flash loop' (the bootloader in the
+    image does not have the loop, so the jump target cannot be trusted).
+    """
+    end = kernel_end or len(image)
+    loop = image[FLASH_LOOP_OFFSET:FLASH_LOOP_OFFSET + 8]
+    if loop != _words(FLASH_LOOP_CODE):
+        return image, 'no flash loop'
+    old, new = _words(HARD_RESET_NOW), _words(HARD_RESET_FIXED)
+    hits = [i for i in _find_all(image[:end], old) if i % 4 == 0]
+    if not hits:
+        done = [i for i in _find_all(image[:end], new) if i % 4 == 0]
+        return image, 'already fixed' if len(done) == 1 else 'not found'
+    if len(hits) != 1:
+        return image, 'not found'
+    out = bytearray(image)
+    out[hits[0]:hits[0] + 16] = new
+    return bytes(out), 'fixed'
+
+
+def _find_all(data, needle):
+    i = data.find(needle)
+    while i >= 0:
+        yield i
+        i = data.find(needle, i + 1)
