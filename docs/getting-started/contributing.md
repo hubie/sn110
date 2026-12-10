@@ -6,7 +6,7 @@ you don't need to be an embedded systems expert to help.
 ## Areas Where Help Is Needed
 
 - **Testing on other hardware revisions** -- the firmware has only been tested on
-  board rev V2.6.11. If you have an SN110, we'd love to hear how it works on yours.
+  one unit (p/n 220-604-0, Strand v2.10.5 base). If you have an SN110, we'd love to hear how it works on yours.
 - **Protocol testing** -- testing with different lighting consoles and software
   (ETC Eos, MA Lighting, Chamsys, QLC+, xLights, etc.)
 - **Documentation** -- improving these docs, adding diagrams, writing tutorials

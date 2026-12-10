@@ -24,6 +24,24 @@ available. There are two deployment methods: permanent flash install
     - **Build from source**: `make docker-bflt docker-cgi-bflt docker-flashread-bflt`
       (see [Building](building.md))
 
+### Backing Up a Node First
+
+To keep a complete copy of a node before you change anything, make a
+read-only backup of its whole 4 MB flash (bootloader, both firmware banks,
+the factory self-test log and the settings) and its system information:
+
+```bash
+python3 tools/dump_node.py <node-ip>
+```
+
+It writes to `dump/units/<mac>-<date>/` (with `SHA256SUMS` and a
+`SUMMARY.txt`). Nothing on the node's flash is written and the settings are
+not saved; the only change is a small helper program in the node's RAM,
+which is removed at the end. Before reading, it checks that the board's
+flash is laid out as expected (`flash-mapping-check.txt`) and stops if not.
+It reads the flash twice and keeps the result only if both reads match.
+Clean Strand images are also saved to `~/.sn110/bases/<mac>/`.
+
 ### The Two Firmware Banks
 
 The node keeps two copies of its firmware in flash. These docs call them:
@@ -97,6 +115,7 @@ so it only runs on Strand versions it has been tested on:
 | Strand version | Status |
 |----------------|--------|
 | v2.10.5 (kernel #257, 24 Nov 2004) | ✅ Tested |
+| v2.10.7 (kernel #28, 20 Dec 2004) | ❌ Does not work yet. The node stops responding within a minute of our daemon starting (tried 2026-12-08). Its kernel has a changed DMX driver (no transmit DMA). Do not use `ALLOW_UNTESTED_BASE=1` on it. The newest version seen so far; units that run it have v2.10.5 in the backup bank. |
 | v2.6.11 (kernel #27, 5 Sep 2003) | ⚠️ Not tested. The image builds and the boot-script changes apply, but it has not run on hardware. |
 
 `install.sh` refuses a base that is not on the tested list (the list is

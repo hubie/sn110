@@ -186,18 +186,23 @@ def remove_flashread(ip):
               'and goes away at the next reboot.')
 
 
-def read_bank(ip, bank):
-    url = f'http://{ip}/cgi-bin/flashread.cgi?bank={bank}'
-    with urllib.request.urlopen(url, timeout=120) as r:
+def flashread(ip, query, size=None, timeout=180):
+    """GET /cgi-bin/flashread.cgi?<query>. Returns the body after the CGI's
+    own header lines (the node's httpd passes them through as body text)."""
+    url = f'http://{ip}/cgi-bin/flashread.cgi?{query}'
+    with urllib.request.urlopen(url, timeout=timeout) as r:
         body = r.read()
-    # The node's httpd passes the CGI's own header lines through as body text
     sep = body.find(b'\r\n\r\n')
-    if not body.startswith(b'Content-Type: application/octet-stream') or sep < 0:
-        raise RuntimeError(f'unexpected answer for bank {bank}: {body[:80]!r}')
+    if not body.startswith(b'Content-Type: ') or sep < 0:
+        raise RuntimeError(f'unexpected answer for ?{query}: {body[:80]!r}')
     data = body[sep + 4:]
-    if len(data) != BANK_SIZE:
-        raise RuntimeError(f'bank {bank}: got {len(data)} bytes, expected {BANK_SIZE}')
+    if size is not None and len(data) != size:
+        raise RuntimeError(f'?{query}: got {len(data)} bytes, expected {size}')
     return data
+
+
+def read_bank(ip, bank):
+    return flashread(ip, f'bank={bank}', BANK_SIZE)
 
 
 # ── Images ──────────────────────────────────────────────────────────────────

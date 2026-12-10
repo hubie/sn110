@@ -18,13 +18,28 @@ a specialized ARM-based network processor from the early 2000s.
 
 ## Board Details
 
-| Item | Value |
-|------|-------|
-| **Manufacturer** | Strand Lighting |
-| **Part number** | 220-604-0 |
-| **Firmware label** | "V2.6.11" sticker on the flash chip (U5): the factory firmware version, not a board revision. This unit was running v2.10.5. |
-| **Date code** | 16/08/2004 |
-| **MAC prefix** | 00:E0:01 (Strand Lighting OUI) |
+!!! note "Two units"
+    These pages draw on two SN110s with slightly different boards. Unit A is
+    the development unit; it has `BHK-C-V-0 0439` silk-screened next to the
+    Strand Lighting logo. Unit B is kept on its factory firmware. The
+    component-side photos (`board-top.jpg`, and the annotated one in
+    [JTAG & Test Points](test-points.md)) show unit B; the
+    [back of the board](#back-of-the-board) photo shows unit A.
+
+
+| Item | Unit A (development) | Unit B (factory firmware) |
+|------|------|------|
+| **Manufacturer** | Strand Lighting | Strand Lighting |
+| **Part number** | 220-604-0 | Not recorded yet |
+| **Date code** | 16/08/2004 | Not recorded yet |
+| **Silkscreen** | `BHK-C-V-0 0439` next to the logo | Not recorded yet |
+| **Firmware label** | Not recorded yet | "V2.6.11" sticker on the flash chip (U5) |
+| **Strand firmware** | v2.10.7 when found; v2.10.5 in the backup bank | v2.10.7 in the main bank, v2.10.5 in the backup bank (read with a [read-only dump](../getting-started/deploying.md#backing-up-a-node-first)). The sticker version is not what the unit runs. |
+| **MAC prefix** | 00:E0:01 (Strand Lighting OUI) | 00:E0:01 |
+
+The sticker on the flash chip is not a board revision, and it is not a
+reliable guide to the firmware either: unit B's says V2.6.11, but it runs
+v2.10.7. Read `/proc/version` or make a dump to find out.
 
 ## Memory
 
