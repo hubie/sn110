@@ -213,9 +213,31 @@ The script:
 
 5. Uploads the image (about 1.8 MB), checks the upload byte for byte, and
    starts Strand's own update procedure. The node erases, writes and checks
-   the main bank, then reboots (about 30 to 60 seconds).
+   the main bank, then reboots. This takes about 1 to 2 minutes.
 
 After the reboot, the open firmware runs permanently.
+
+!!! warning "If the node does not come back, power-cycle it"
+    The reboot at the end of an update often stops before the node comes
+    back: the LCD freezes and the node does not answer on the network. We are
+    still looking into why. **Wait 3 minutes after the installer says "Flash
+    update triggered"**, then switch the node off and on again (unplug the
+    PoE cable for about 10 seconds). By then the update is written, so this
+    is safe.
+
+    To check: run `./tools/install.sh <node-ip>` again. If it says the main
+    bank "already holds exactly this image", the install is complete.
+
+!!! note "Installing on a node that still runs Strand's original kernel"
+    Strand's kernels have a bug that can hang the node under heavy network
+    or DMX load ([details](../solutions/runtime-errors/kernel-stack-bug-hang.md)).
+    The open firmware fixes it, but the first install still runs on Strand's
+    unfixed kernel, and the 1.8 MB upload can trigger the hang. If the
+    installer stops making progress during the upload, power-cycle the node
+    and run the installer again. The main bank is not written until the
+    upload is complete and checked. If an update is interrupted while it
+    writes, the bootloader finds a bad checksum and starts the backup bank
+    instead, so the node still boots.
 
 | Option | Effect |
 |--------|--------|
@@ -236,7 +258,10 @@ After the reboot, the open firmware runs permanently.
 - Send sACN data from your lighting console or software (e.g., QLC+) and verify
   DMX output on the connected port
 - `telnet` to the device: `ps` should list `/usr/bin/lxnetdmx` at about
-  136 KB (Strand's is about 3 MB), and no `/usr/bin/sn110lcd`
+  264 KB (Strand's is about 3 MB), and no `/usr/bin/sn110lcd`
+- `cat /proc/dmx` on the device: each output port shows `Int  :00025` and
+  its `TxPkt` count goes up by about 40 each second (Strand labels
+  `/dev/dmx0` as "DMX512: 1" and `/dev/dmx1` as "DMX512: 0")
 - The web UI's Firmware page shows the version, build date and kernel
 
 ### Going Back to Strand's Firmware
@@ -245,9 +270,12 @@ After the reboot, the open firmware runs permanently.
 ./tools/restore.sh 192.168.1.50
 ```
 
-This writes the Strand firmware the current install was built on back to the
-main bank (from the saved copy or the backup bank, chosen as described in
-[The Base Firmware Image](#the-base-firmware-image)). It shows the plan and
+This writes the node's **original** Strand firmware back to the main bank:
+the first Strand image the tools read from its main bank, kept in
+`~/.sn110/bases/<mac>/`. If there is no record of it (for example, a node
+first installed with an older version of these tools), it uses the Strand
+firmware the current install was built on, from a saved copy or the backup
+bank. It shows the plan and
 asks before flashing, like `install.sh`, and does the same kernel check. If
 the main bank already holds Strand firmware, it says so and changes nothing.
 `ORIGINAL_CHK=<file>` uses a Strand image file you have instead.

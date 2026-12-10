@@ -58,6 +58,7 @@ nav:
   - Getting Started:
     - Building: getting-started/building.md
     - Deploying: getting-started/deploying.md
+    - Field Testing: getting-started/field-testing.md
     - Contributing: getting-started/contributing.md
   - Hardware Reference:
     - Board Overview: hardware/board-overview.md
