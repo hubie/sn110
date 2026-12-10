@@ -21,6 +21,19 @@ modern multi-protocol DMX gateway that runs on the original hardware. It support
 Each DMX port can be independently configured as **input** (DMX-to-network) or **output**
 (network-to-DMX), with per-port universe assignment.
 
+## Better than the Original
+
+Compared with Strand's own firmware:
+
+| | Strand firmware | Open firmware |
+|---|---|---|
+| **DMX output rate** | about 33 frames/s | about 39 frames/s, near the maximum for 512 slots |
+| **Random freezes with DMX output** | after seconds to minutes ([kernel bug](solutions/runtime-errors/kernel-stack-bug-hang.md)) | kernel repaired by the installer |
+| **Software reboots** | about 2 in 5 never finish ([details](solutions/runtime-errors/reboot-hang-sdram-burst.md)) | no hangs in 41 test reboots |
+| **Network address** | DHCP or static | DHCP with a static fallback, set from the web page |
+| **Output rate** | fixed | per port: maximum or slower, down to 1 frame/s |
+| **Display** | name, IP address, "DMX Out" / "DMX In" per port | also each port's universe, live data, hold countdown, link down |
+
 ## Hardware at a Glance
 
 | Component | Details |

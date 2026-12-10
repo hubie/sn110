@@ -36,6 +36,31 @@ display.
 
 ![The web setup page](docs/img/web-config.png)
 
+## Better than the original
+
+Compared with Strand's own firmware, the open firmware also:
+
+- ⚡ **Faster DMX output.** Each port sends about 39 frames per second,
+  near the maximum for a full 512-slot frame. Strand's firmware sends
+  about 33.
+- 🧊 **No more random freezes.** Strand's kernel has a compiler bug in 49
+  functions: an interrupt at the wrong moment corrupts memory. With DMX
+  output running, a node could freeze after seconds or minutes until it was
+  switched off and on. The installer repairs the kernel.
+  ([Details](docs/solutions/runtime-errors/kernel-stack-bug-hang.md))
+- 🔁 **Reboots that finish.** On Strand's kernel, about 2 in 5 reboots
+  (after an update, a settings change or a reboot from the web page) never
+  finish, and the node waits for a power cycle. Strand's own reboot page
+  tells you to power-cycle if nothing happens. With the open firmware: no
+  hangs in 41 test reboots.
+  ([Details](docs/solutions/runtime-errors/reboot-hang-sdram-burst.md))
+- 🌐 **DHCP with a static fallback.** The node asks for an address, and
+  uses the static address if no DHCP server answers.
+- 📟 **A display you can read at a glance.** Strand's LCD shows the name,
+  the IP address and "DMX Out" or "DMX In" for each port. The open firmware
+  also shows each port's universe, whether data is live, a countdown when
+  an output holds its last look, and when the network link is down.
+
 ## Works with
 
 Any console or software that sends or receives sACN (E1.31), such as ETC Eos
