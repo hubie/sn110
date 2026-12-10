@@ -66,7 +66,7 @@ is operational. The LCD display shows real-time port status with context-aware m
 Art-Net and ShowNet support are planned but not yet implemented.
 
 !!! warning "Alpha Software"
-    This firmware has been tested on a single SN110 unit (board rev V2.6.11).
+    This firmware has been tested on a single SN110 unit (p/n 220-604-0, Strand v2.10.5 base).
     Other hardware revisions may behave differently. Always keep a backup of
     your original firmware before flashing. See [Recovery](recovery/network-recovery.md)
     for how to restore the factory image.

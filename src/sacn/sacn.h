@@ -61,9 +61,9 @@ int sacn_init(uint16_t universe);
 int sacn_parse(const uint8_t *buf, int len, sacn_packet_t *pkt);
 
 /*
- * Receive and parse a single sACN packet.
- * Blocks until a packet is received or timeout.
- * Returns 0 on success, -1 on error/timeout.
+ * Receive and parse one sACN packet (the socket is non-blocking).
+ * Returns 0 on success, RX_NONE if no packet is waiting, -1 if the packet
+ * was not valid sACN.
  */
 int sacn_receive(int sock_fd, sacn_packet_t *packet);
 

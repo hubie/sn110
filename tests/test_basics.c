@@ -16,12 +16,14 @@
 /* Include the headers we're testing */
 #include "../src/common.h"
 #include "../src/dmx/dmx.h"
+#include "../src/dmx/dmx_ioctl.h"
 #include "../src/sacn/sacn.h"
 #include "../src/sacn/sacn_tx.h"
 #include "../src/artnet/artnet.h"
 #include "../src/shownet/shownet.h"
 #include "../src/config/config.h"
 #include "../src/cgi/cgi_parse.h"
+#include "../src/oabi/udivmod.h"
 
 /* Mock DMX test helpers (from dmx_mock.c) */
 extern const uint8_t *mock_dmx_get_tx_buf(int fd);
@@ -100,9 +102,9 @@ static void test_mock_set_mode(void) {
 
     int fd = ops->open("/dev/dmx0");
     assert(fd >= 0);
-    assert(ops->set_mode(fd, DMX_MODE_TX) == 0);
-    assert(ops->set_mode(fd, DMX_MODE_RX) == 0);
-    assert(ops->set_mode(fd, DMX_MODE_OFF) == 0);
+    assert(ops->set_mode(fd, DMX_MODE_TX, 0) == 0);
+    assert(ops->set_mode(fd, DMX_MODE_RX, 0) == 0);
+    assert(ops->set_mode(fd, DMX_MODE_OFF, 0) == 0);
     ops->close(fd);
 }
 
@@ -112,7 +114,7 @@ static void test_mock_write_read(void) {
 
     int fd = ops->open("/dev/dmx0");
     assert(fd >= 0);
-    ops->set_mode(fd, DMX_MODE_TX);
+    ops->set_mode(fd, DMX_MODE_TX, 0);
 
     /* Write a test frame */
     uint8_t frame[512];
@@ -141,7 +143,7 @@ static void test_mock_rx_inject(void) {
 
     int fd = ops->open("/dev/dmx0");
     assert(fd >= 0);
-    ops->set_mode(fd, DMX_MODE_RX);
+    ops->set_mode(fd, DMX_MODE_RX, 0);
 
     /* Inject data into the mock RX buffer */
     uint8_t inject[512];
@@ -1137,6 +1139,115 @@ static void test_config_ip_octet_validation(void) {
     assert(parse_ip("192.168.0.999") == 0);
 }
 
+
+/* The device's divide helpers (src/oabi/udivmod.h) must match C's / and %. */
+static void check_udiv(unsigned int n, unsigned int d) {
+    unsigned int r, q = sn110_udivmod(n, d, &r);
+    assert(q == n / d && r == n % d);
+}
+
+static void check_idiv(int n, int d) {
+    int r, q = sn110_idivmod(n, d, &r);
+    assert(q == n / d && r == n % d);
+}
+
+static void test_udivmod(void) {
+    static const unsigned int edge[] = {
+        0, 1, 2, 3, 7, 10, 59, 60, 61, 999, 1000, 1001, 65535, 65536,
+        0x7FFFFFFFu, 0x80000000u, 0x80000001u, 0xFFFFFFFEu, 0xFFFFFFFFu
+    };
+    unsigned int i, j, x = 12345;
+    unsigned int r;
+
+    for (i = 0; i < sizeof(edge) / sizeof(edge[0]); i++)
+        for (j = 0; j < sizeof(edge) / sizeof(edge[0]); j++)
+            if (edge[j])
+                check_udiv(edge[i], edge[j]);
+    for (i = 0; i < 200000; i++) {
+        unsigned int n, d;
+        x = x * 1103515245u + 12345u; n = x;
+        x = x * 1103515245u + 12345u; d = x >> (x & 31);
+        if (d)
+            check_udiv(n, d);
+        if (d && !((int)n == (-2147483647 - 1) && (int)d == -1))
+            check_idiv((int)n, (int)d);
+    }
+    check_idiv(-7, 2);
+    check_idiv(7, -2);
+    check_idiv(-7, -2);
+    check_idiv(-2147483647 - 1, 3);
+    check_idiv(-2147483647 - 1, 2147483647);
+    /* Division by zero gives 0 (libgcc would raise SIGFPE) */
+    assert(sn110_udivmod(5, 0, &r) == 0 && r == 5);
+}
+
+static void test_dmx_period_ms(void) {
+    assert(dmx_period_ms(0) == DMX_FRAME_PERIOD_MS);    /* max */
+    assert(dmx_period_ms(-3) == DMX_FRAME_PERIOD_MS);
+    assert(dmx_period_ms(40) == DMX_FRAME_PERIOD_MS);   /* never below 25 ms */
+    /* Each web page choice gives the driver its exact number of ticks */
+    assert(dmx_period_ms(33) == 30);                    /* 6 ticks, 32.6/s */
+    assert(dmx_period_ms(28) == 35);                    /* 7 ticks, 27.9/s */
+    assert(dmx_period_ms(24) == 40);                    /* 8 ticks, 24.4/s */
+    assert(dmx_period_ms(20) == 50);                    /* 10 ticks, 19.5/s */
+    assert(dmx_period_ms(15) == 65);                    /* 13 ticks, 15.0/s */
+    assert(dmx_period_ms(10) == 100);                   /* 20 ticks, 9.8/s */
+    assert(dmx_period_ms(5) == 195);                    /* 39 ticks, 5.0/s */
+    assert(dmx_period_ms(1) == 975);                    /* 195 ticks, 1.0/s */
+    assert(dmx_period_ms(30) == 35);                    /* nearest: 27.9/s */
+    assert(dmx_period_ms(39) == 25);
+}
+
+static void test_parse_rate(void) {
+    assert(parse_rate("max") == 0);
+    assert(parse_rate("MAX") == 0);
+    assert(parse_rate("0") == 0);
+    assert(parse_rate("20") == 20);
+    assert(parse_rate("39") == 39);
+    assert(parse_rate("40") == 0);      /* at or above the limit: max */
+    assert(parse_rate("500") == 0);
+    assert(parse_rate("-5") == 0);
+    assert(parse_rate("junk") == 0);
+}
+
+static void test_config_rate_save_load(void) {
+    node_config_t orig, loaded;
+    const char *path = "/tmp/sn110_test_rate.cfg";
+    FILE *f;
+    char buf[4096];
+    size_t n;
+
+    remove(path);
+    config_defaults(&orig);
+    assert(orig.ports[0].rate == 0 && orig.ports[1].rate == 0);
+    orig.ports[0].rate = 20;
+    assert(config_save(path, &orig) == 0);
+
+    f = fopen(path, "r");
+    n = fread(buf, 1, sizeof(buf) - 1, f);
+    buf[n] = '\0';
+    fclose(f);
+    assert(strstr(buf, "dmx1_rate = 20\n") != NULL);
+    assert(strstr(buf, "dmx2_rate = max\n") != NULL);
+
+    assert(config_load(path, &loaded) == 0);
+    assert(loaded.ports[0].rate == 20);
+    assert(loaded.ports[1].rate == 0);
+    remove(path);
+}
+
+static void test_cgi_parse_rate(void) {
+    node_config_t cfg;
+    config_defaults(&cfg);
+
+    parse_formdata("port0_rate=10&port1_rate=max", &cfg);
+    assert(cfg.ports[0].rate == 10);
+    assert(cfg.ports[1].rate == 0);
+
+    parse_formdata("port0_rate=1000", &cfg);
+    assert(cfg.ports[0].rate == 0);
+}
+
 /* ========================================================================= */
 /* Main                                                                      */
 /* ========================================================================= */
@@ -1150,6 +1261,8 @@ int main(void) {
     TEST(dmx_frame_size);
     TEST(dmx_mode_values);
     TEST(dmx_ioctl_constants);
+    TEST(udivmod);
+    TEST(dmx_period_ms);
 
     printf("\nMock DMX Driver:\n");
     TEST(mock_open_close);
@@ -1216,6 +1329,9 @@ int main(void) {
     TEST(config_lcd_backlight_parse);
     TEST(cgi_parse_dhcp_static_mode);
     TEST(cgi_parse_lcd_fields);
+    TEST(parse_rate);
+    TEST(config_rate_save_load);
+    TEST(cgi_parse_rate);
     TEST(cgi_parse_integer_bounds);
     TEST(config_mac_hex_parsing);
     TEST(config_ip_octet_validation);

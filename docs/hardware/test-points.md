@@ -1,7 +1,7 @@
 # JTAG & Test Points
 
 Where to connect a JTAG adapter, a meter or a bench supply on the SN110 main
-board (Strand p/n 220-604-0). For what to do once connected, see
+board. For what to do once connected, see
 [JTAG Recovery](../recovery/jtag-recovery.md).
 
 [![SN110 main board, component side, annotated](img/board-top-annotated.jpg)](img/board-top-annotated.jpg)
@@ -10,9 +10,11 @@ board (Strand p/n 220-604-0). For what to do once connected, see
 [board-top.jpg](img/board-top.jpg)). The labels are drawn by
 `tools/annotate_board.py`; edit its tables to correct or add one.*
 
-!!! note "Photo of the back wanted"
-    The two electrolytic capacitors are on the back of the board. A photo of
-    that side would let us show their polarity markings and designators.
+!!! note "This photo shows a different unit"
+    This is unit B; the JTAG work was done on unit A, whose board differs
+    slightly (see [Board Overview](board-overview.md#board-details)). The two
+    electrolytic capacitors are on the back of the board: see the
+    [back of the board](board-overview.md#back-of-the-board) photo (unit A).
 
 ## JTAG pads
 
@@ -125,4 +127,4 @@ visible sign. See [Capacitor Replacement](capacitor-replacement.md).
 |---|---|
 | U5: Intel TE28F320C3-B | 4 MB, 16-bit, bottom-boot CFI flash (under the sticker). For the partition map, see [Flash Filesystem](../reference/flash-filesystem.md). |
 | U7, U15: Samsung K4S641632H SDRAM | 2 × 64 Mbit = 16 MB |
-| "V2.6.11" sticker on U5 | The factory firmware version, not a board revision |
+| "V2.6.11" sticker on U5 | The factory firmware version of this unit (unit B), not a board revision |

@@ -28,6 +28,19 @@ OABI_CFLAGS = -Wall -Wextra -Os -g \
     -fpic -msingle-pic-base -mpic-register=sl \
     -static -no-pie \
     -DFW_BUILD_DATE='"$(shell date +%Y-%m-%d)"'
+# The ARM7TDMI is ARMv4T. libgcc in our toolchain is built for ARMv5T, and an
+# ARMv5 instruction (such as CLZ in libgcc's divide helpers) crashes the kernel
+# with "1,4:OUI" on the LCD. minilib.c replaces those helpers; this check fails
+# the build if any ARMv5+ instruction still reaches a device binary.
+# (umull/smull/umlal/smlal are ARMv4 "M" instructions: the ARM7TDMI has them.)
+ARM_OBJDUMP = arm-linux-gnueabi-objdump
+ARMV5_INSNS = clz|blx|ldrd|strd|pld|bkpt|smul(bb|bt|tb|tt|wb|wt)|smla(bb|bt|tb|tt|wb|wt)|smlal(bb|bt|tb|tt)|qd?add|qd?sub|ldc2|stc2|mcr2|mrc2|cdp2
+define check_armv4
+	@if $(ARM_OBJDUMP) -d $(1) | grep -E '^ +[0-9a-f]+:\s+[0-9a-f]{8}\s+($(ARMV5_INSNS))(eq|ne|cs|cc|hs|lo|mi|pl|vs|vc|hi|ls|ge|lt|gt|le|al)?\b'; then \
+		echo "❌ $(1) contains instructions the ARM7TDMI (ARMv4T) does not have"; exit 1; \
+	else echo "✅ $(1): ARMv4T instructions only"; fi
+endef
+
 OABI_SRCS = src/oabi/crt0.S src/oabi/syscalls.S \
     src/oabi/minilib.c src/oabi/minisock.c src/oabi/minithread.c \
     src/main.c src/sacn/sacn.c src/sacn/sacn_tx.c src/artnet/artnet.c src/shownet/shownet.c \
@@ -208,6 +221,7 @@ build/sn110dmx_reloc.elf: $(OABI_SRCS) src/oabi/flat.ld | build
 		-T src/oabi/flat.ld \
 		-Wl,--emit-relocs,--build-id=none \
 		-o $@ $(OABI_SRCS) $(LIBGCC)
+	$(call check_armv4,$@)
 
 # Device-ready bFLT binary
 bflt: build/sn110dmx.bflt
@@ -231,6 +245,7 @@ build/cgi_config_reloc.elf: $(CGI_SRCS) src/oabi/flat.ld | build
 		-T src/oabi/flat.ld \
 		-Wl,--emit-relocs,--build-id=none \
 		-o $@ $(CGI_SRCS) $(LIBGCC)
+	$(call check_armv4,$@)
 
 cgi-bflt: build/cgi_config.bflt
 
@@ -247,6 +262,7 @@ build/flashread_reloc.elf: $(FLASHREAD_SRCS) src/oabi/flat.ld | build
 		-T src/oabi/flat.ld \
 		-Wl,--emit-relocs,--build-id=none \
 		-o $@ $(FLASHREAD_SRCS) $(LIBGCC)
+	$(call check_armv4,$@)
 
 flashread-bflt: build/flashread.bflt
 

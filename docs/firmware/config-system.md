@@ -28,6 +28,8 @@ lcd_contrast = 15
 lcd_backlight = Off
 dmx1_slot_monitor = 0
 dmx2_slot_monitor = 0
+dmx1_rate = max
+dmx2_rate = max
 addr_mode = dhcp_static
 dmx1_lcd = 0
 dmx2_lcd = 1
@@ -40,6 +42,27 @@ dmx = 2 off 1 512 1
 turns into a `pump` call). `lcd_backlight` is written as `On`/`Off` (Strand's
 spelling) and read in any case. Lines with keys we do not manage, such as
 Strand's `dmx = ...`, `dmx1_lcd` and `boottest`, are kept as they are.
+
+`dmx1_rate` and `dmx2_rate` set each output port's frame rate: `max` (about
+39 frames per second), or a number of frames per second from 1 to 39. The
+driver counts in 5.12 ms ticks, so a rate becomes the nearest whole number
+of ticks (`dmx_period_ms()` in `src/dmx/dmx_ioctl.h`). The web page offers
+only rates the driver produces exactly:
+
+| Setting | Frames per second (measured) |
+|---|---|
+| Maximum (`max`) | 39.1 |
+| 33 | 32.6 |
+| 28 | 27.9 |
+| 24 | 24.4 |
+| 20 | 19.5 |
+| 15 | 15.0 |
+| 10 | 9.8 |
+| 5 | 5.0 |
+| 1 | 1.0 |
+
+A slower rate can help older dimmers and fixtures that do not work with
+fast DMX. The rate does not apply to input ports.
 
 ## Saving to Flash
 

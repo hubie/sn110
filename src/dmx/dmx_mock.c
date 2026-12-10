@@ -81,8 +81,9 @@ static int dmx_mock_open(const char *device)
     return -1;
 }
 
-static int dmx_mock_set_mode(int fd, int mode)
+static int dmx_mock_set_mode(int fd, int mode, int rate)
 {
+    (void)rate;
     int idx = fd - 100;
     if (idx < 0 || idx >= MOCK_MAX_PORTS || !mock_ports[idx].in_use)
         return -1;

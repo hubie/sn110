@@ -58,6 +58,9 @@ import socket
 import struct
 import sys
 import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from kernel_fix import fix_late_allocs, fix_reset  # noqa: E402
 import zlib
 
 DEFAULT_BASE = 'dump/official-firmware/sn110-2_10_5.chk'
@@ -158,7 +161,13 @@ def read_device_version(ip, timeout=10):
 
 
 def check_device(ip, base_path):
-    """Fail unless the base image's kernel is at least as new as the device's."""
+    """Fail unless the image's kernel is at least as new as the device's.
+
+    The one exception is a kernel from a tested base image (TESTED_BASES):
+    that kernel has run on this hardware, so it may replace a newer one.
+    This is how a node that runs Strand v2.10.7 gets the open firmware
+    built on v2.10.5, the image in its backup bank.
+    """
     with open(base_path, 'rb') as f:
         img_text, img_date = kernel_version(f.read())
     print(f"  Image kernel:  {img_text}")
@@ -171,6 +180,11 @@ def check_device(ip, base_path):
     if img_date is None or dev_date is None:
         print("❌ Could not determine kernel build dates — refusing to flash", file=sys.stderr)
         return False
+    if img_date < dev_date and tested_kernel(img_text):
+        print(f"  ✅ Image kernel ({img_date:%Y-%m-%d}) is older than the device's "
+              f"({dev_date:%Y-%m-%d}),\n"
+              "     but it is the kernel of a tested Strand version, so it is safe here")
+        return True
     if img_date < dev_date:
         print(f"❌ Image kernel ({img_date:%Y-%m-%d}) is OLDER than the device's "
               f"({dev_date:%Y-%m-%d}).\n"
@@ -611,19 +625,35 @@ def build_chk(base, fs_offset, gz_end, fs_bytes):
 
 
 # Strand images the open firmware has been tested on, by SHA-256 of the
-# whole .chk file. install.sh refuses any other base unless
-# ALLOW_UNTESTED_BASE=1. Add an entry only after a full install on real
-# hardware works (boot, LCD, web page, DMX in and out).
+# whole .chk file, with the kernel each one carries. install.sh refuses any
+# other base unless ALLOW_UNTESTED_BASE=1, and fetch_device_base.py prefers a
+# tested image wherever it finds one (main bank, backup bank, saved copy).
+# Add an entry only after a full install on real hardware works (boot, LCD,
+# web page, DMX in and out, and a soak with /proc reads while DMX is sent).
+#
+# Not listed yet: Strand v2.10.7 (kernel #28, 20 Dec 2004). Before the
+# kernel stack fix (tools/kernel_fix.py) it hung within seconds of DMX output
+# plus /proc reads; it has not been tested with the fix yet.
 TESTED_BASES = {
-    '1913fb021332c8d11ba54ab277d12ace401853f08f9d42a5337d74485fab2065':
-        'Strand v2.10.5 (kernel #257, 24 Nov 2004), tested 2026-12-07',
+    '1913fb021332c8d11ba54ab277d12ace401853f08f9d42a5337d74485fab2065': {
+        'desc': 'Strand v2.10.5 (kernel #257, 24 Nov 2004), tested 2026-12-07',
+        'kernel': 'Linux version 2.0.38.1pre7arm (mainr@charon.stranduk.com) '
+                  '(gcc version 2.96 20000110 (experimental)) '
+                  '#257 Wed Nov 24 16:34:37 GMT 2004',
+    },
 }
 
 
 def tested_base(data):
     """Return the TESTED_BASES description for this image, or None."""
     import hashlib
-    return TESTED_BASES.get(hashlib.sha256(data).hexdigest())
+    entry = TESTED_BASES.get(hashlib.sha256(data).hexdigest())
+    return entry['desc'] if entry else None
+
+
+def tested_kernel(kernel_text):
+    """True if this kernel is the one in a tested base image."""
+    return any(e['kernel'] == kernel_text for e in TESTED_BASES.values())
 
 
 def verify_chk(data):
@@ -649,6 +679,9 @@ def main():
                              "(by default /etc/rc is patched so only our daemon drives the LCD)")
     parser.add_argument('--file', action='append', default=[], metavar='/DEST=SRC[:MODE]',
                         help='Create or replace a file in the image (repeatable)')
+    parser.add_argument('--no-kernel-fix', action='store_true',
+                        help='Do not fix the kernel stack bug or the reboot hang (see tools/kernel_fix.py); '
+                             'for testing only')
     parser.add_argument('--verify-only', action='store_true',
                         help='Only verify the base .chk checksum, then exit')
     parser.add_argument('--info', action='store_true',
@@ -685,6 +718,13 @@ def main():
         print(f"FS offset:  0x{find_fs_offset(data):X}")
         print(f"Checksum:   {'✅ valid' if ok else '❌ INVALID'} "
               f"(stored 0x{stored:08X}, computed 0x{computed:08X})")
+        _, sites = fix_late_allocs(data[KERNEL_OFFSET:find_fs_offset(data)], KERNEL_OFFSET)
+        print(f"Stack bug:  {len(sites)} kernel functions store locals before "
+              f"allocating them (fixed when an image is built)")
+        status = fix_reset(data, find_fs_offset(data))[1]
+        print("Reboot:     " + {'fixed': 'can hang after a software reboot (fixed when an image is built)',
+                                'already fixed': 'reboot hang already fixed'}.get(
+                                    status, f'reboot hang cannot be fixed in this image ({status})'))
         sys.exit(0 if ok and len(data) <= MAX_CHK_SIZE else 1)
 
     if args.verify_only:
@@ -702,6 +742,28 @@ def main():
     print(f"  Kernel: {fs_offset - KERNEL_OFFSET} bytes code + {len(base) - gz_end} bytes "
           f"data after the filesystem — {kernel_version(base)[0]}")
     print(f"  Filesystem: {len(fs_bytes)} bytes ({sb['ninodes']} inodes, {sb['nzones']} zones)")
+
+    # Fix the kernel stack bug (tools/kernel_fix.py). Without this, an
+    # interrupt at the wrong moment corrupts a local variable, and with DMX
+    # output running the node can hang within minutes.
+    if not args.no_kernel_fix:
+        code, sites = fix_late_allocs(bytes(base[KERNEL_OFFSET:fs_offset]), KERNEL_OFFSET)
+        base = bytearray(base)
+        base[KERNEL_OFFSET:fs_offset] = code
+        base = bytes(base)
+        fixed = sum(1 for s in sites if s[3])
+        print(f"  Kernel stack bug: fixed {fixed} functions")
+        for push, _, _, ok, why in sites:
+            if not ok:
+                print(f"  ⚠️  Could not fix the function at 0x{push:X}: {why}")
+        # Reboot hang (tools/kernel_fix.py, fix_reset): reset from a loop in
+        # flash, so the watchdog never resets the chip during an SDRAM burst.
+        base, status = fix_reset(base, fs_offset)
+        if status in ('fixed', 'already fixed'):
+            print(f"  Kernel reboot hang: {status}")
+        else:
+            print(f"  ⚠️  Kernel reboot hang not fixed ({status}): software reboots can "
+                  f"hang until the node is switched off and on")
 
     # Files to put into the image: (destination path, source file, mode)
     files = [('/usr/bin/lxnetdmx', args.firmware, 0o755)]

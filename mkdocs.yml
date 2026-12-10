@@ -58,6 +58,7 @@ nav:
   - Getting Started:
     - Building: getting-started/building.md
     - Deploying: getting-started/deploying.md
+    - Field Testing: getting-started/field-testing.md
     - Contributing: getting-started/contributing.md
   - Hardware Reference:
     - Board Overview: hardware/board-overview.md
@@ -81,6 +82,9 @@ nav:
   - Solutions:
     - "Brick: kernel data lost in .chk images": solutions/integration-issues/chk-image-kernel-data-brick.md
     - "File changes lost on reboot": solutions/integration-issues/ram-filesystem-persistence-across-reboot.md
+    - "Node hangs with DMX output (kernel stack bug)": solutions/runtime-errors/kernel-stack-bug-hang.md
+    - "Node hangs on a software reboot (SDRAM burst)": solutions/runtime-errors/reboot-hang-sdram-burst.md
+    - "Node freezes with 1,4:OUI (ARMv5 divide code)": solutions/runtime-errors/armv5-divide-crash.md
 
 extra:
   social:

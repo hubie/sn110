@@ -24,6 +24,11 @@
 #define SOURCE_TIMEOUT_MS   2500
 
 /* DMX constants */
+/* A protocol receive function returns this when no packet is waiting, so the
+ * main loop can read every waiting packet in one pass (see main.c). */
+#define RX_NONE             (-2)
+#define RX_MAX_PER_PASS     64   /* packets per socket per loop pass, at most */
+
 #define DMX_UNIVERSE_SIZE   512
 #define DMX_MAX_PORTS       2
 
@@ -81,7 +86,12 @@ typedef struct {
     int      protocol;        /* PROTO_* — which protocol feeds this port */
     uint16_t universe;        /* Universe number (1-based for sACN, 0-based for Art-Net) */
     char     label[9];        /* 8-char label + null */
+    uint8_t  rate;            /* TX frames per second; 0 = as fast as possible */
 } port_config_t;
+
+/* Highest output rate a port can be set to. 0 and anything from here up
+ * mean "as fast as possible" (about 39 frames/s, see dmx_ioctl.h). */
+#define DMX_RATE_MAX        40
 
 /* Global node configuration */
 typedef struct {

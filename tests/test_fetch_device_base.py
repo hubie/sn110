@@ -74,6 +74,58 @@ class ChooseBase(unittest.TestCase):
             self.assertIs(fdb.choose_base(main, backup, saved, K_RUN)[0], first)
 
 
+class PreferTested(unittest.TestCase):
+    """Install: a tested Strand image wins wherever it is. Restore: the original wins."""
+
+    K_2107 = ('Linux version 2.0.38.1pre7arm (x@y) (gcc version 2.96) '
+              '#28 Mon Dec 20 11:11:29 GMT 2004')
+
+    def setUp(self):
+        self._real = fdb.tested_base
+        fdb.tested_base = lambda data: 'tested' if data.startswith(b'TESTED') else None
+        DATES[self.K_2107] = datetime.datetime(2004, 12, 20, 11, 11, 29)
+
+    def tearDown(self):
+        fdb.tested_base = self._real
+
+    def test_v2107_node_uses_tested_backup(self):
+        main = img('main bank', 'strand', self.K_2107, '2.10.7')
+        backup = img('backup bank', 'strand', K_RUN, '2.10.5', data=b'TESTED-2.10.5')
+        chosen, why = fdb.choose_base(main, backup, [], self.K_2107)
+        self.assertIs(chosen, backup)
+        self.assertIn('not a tested base', why)
+
+    def test_tested_main_bank_is_used(self):
+        main = img('main bank', 'strand', data=b'TESTED-main')
+        backup = img('backup bank', 'strand', data=b'TESTED-backup')
+        self.assertIs(fdb.choose_base(main, backup, [], K_RUN)[0], main)
+
+    def test_reinstall_uses_tested_saved_copy(self):
+        main = img('main bank', 'ours', self.K_2107)
+        backup = img('backup bank', 'strand', K_OLD, '2.6.11')
+        saved = img('saved copy a.chk', 'strand', K_RUN, '2.10.5', data=b'TESTED-saved')
+        self.assertIs(fdb.choose_base(main, backup, [saved], K_RUN)[0], saved)
+
+    def test_no_tested_image_falls_back_to_main_bank(self):
+        main = img('main bank', 'strand', self.K_2107, '2.10.7')
+        backup = img('backup bank', 'strand', K_OLD, '2.6.11')
+        self.assertIs(fdb.choose_base(main, backup, [], self.K_2107)[0], main)
+
+    def test_restore_prefers_the_original(self):
+        main = img('main bank', 'ours')
+        backup = img('backup bank', 'strand', data=b'TESTED-2.10.5')
+        original = img('original firmware', 'strand', self.K_2107, '2.10.7')
+        chosen, why = fdb.choose_base(main, backup, [], K_RUN, purpose='restore',
+                                      original=original)
+        self.assertIs(chosen, original)
+        self.assertIn('before SN110 Open Firmware', why)
+
+    def test_restore_without_original_uses_running_kernel(self):
+        main = img('main bank', 'ours')
+        backup = img('backup bank', 'strand')
+        self.assertIs(fdb.choose_base(main, backup, [], K_RUN, purpose='restore')[0], backup)
+
+
 class Store(unittest.TestCase):
 
     def test_save_copy_never_overwrites_and_is_idempotent(self):
@@ -89,6 +141,17 @@ class Store(unittest.TestCase):
             self.assertNotEqual(path, path3)
             with open(path, 'rb') as f:
                 self.assertEqual(f.read(), b'A' * 100)
+
+    def test_original_is_recorded_once(self):
+        with tempfile.TemporaryDirectory() as d:
+            first = img('main bank', 'strand', data=b'\x00' * 0x3000)
+            first['saved_as'], _ = fdb.save_copy(d, first)
+            self.assertTrue(fdb.record_original(d, first))
+            second = img('main bank', 'strand', data=b'\x01' * 0x3000)
+            second['saved_as'], _ = fdb.save_copy(d, second)
+            self.assertFalse(fdb.record_original(d, second))
+            with open(os.path.join(d, fdb.ORIGINAL_NOTE)) as f:
+                self.assertEqual(f.read().strip(), os.path.basename(first['saved_as']))
 
     def test_store_dir_is_per_node(self):
         old = os.environ.get('SN110_HOME')

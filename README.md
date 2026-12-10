@@ -19,6 +19,9 @@ display.
 - 🎛️ **sACN (E1.31) in and out.** Each of the two XLR ports can be a DMX
   output (network → fixtures) or a DMX input (desk → network), on any
   universe from 1 to 63999.
+- 🐢 **Adjustable output rate.** Each output sends at the maximum (about 39
+  frames per second) or slower, down to 1 frame per second, for older
+  dimmers and fixtures that need slow DMX.
 - 🌐 **A web setup page.** Set the IP address (DHCP, static, or DHCP with a
   static fallback), the protocol, each port's universe and the display. No
   special software is needed.

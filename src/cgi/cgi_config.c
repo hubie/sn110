@@ -76,6 +76,33 @@ static void html_escape(const char *s)
     }
 }
 
+/* Output rate dropdown for one port. A rate set by hand in the config file
+ * that is not in the list is shown as an extra option, so a save keeps it. */
+static void rate_select(int port, int rate)
+{
+    /* Rates the driver produces exactly (see dmx_period_ms) */
+    static const int choices[] = { 0, 33, 28, 24, 20, 15, 10, 5, 1 };
+    int i, found = 0;
+
+    printf("<div class=\"row\"><label>Output Rate</label>"
+           "<select name=\"port%d_rate\">", port);
+    for (i = 0; i < (int)(sizeof(choices) / sizeof(choices[0])); i++) {
+        if (choices[i] == rate)
+            found = 1;
+        if (choices[i] == 0)
+            printf("<option value=\"max\"%s>Maximum (39 frames/s)</option>",
+                   rate == 0 ? " selected" : "");
+        else
+            printf("<option value=\"%d\"%s>%d frames/s</option>", choices[i],
+                   choices[i] == rate ? " selected" : "", choices[i]);
+    }
+    if (!found)
+        printf("<option value=\"%d\" selected>%d frames/s</option>", rate, rate);
+    printf("</select></div>\n");
+    printf("<p class=\"note\">TX only. Use a slower rate for older dimmers "
+           "or fixtures that flicker at full speed.</p>\n");
+}
+
 static void emit_css(void)
 {
     printf("<style>\n");
@@ -90,7 +117,7 @@ static void emit_css(void)
     printf("legend{color:#e94560;font-weight:600;padding:0 8px;font-size:0.95em}\n");
     printf(".row{display:flex;align-items:center;margin:8px 0}\n");
     printf(".row label{width:130px;text-align:right;padding-right:12px;font-size:0.9em;color:#b0b0c0;flex-shrink:0}\n");
-    printf(".row input[type=text],.row input[type=number]"
+    printf(".row input[type=text],.row input[type=number],.row select"
            "{flex:1;padding:6px 8px;border:1px solid #2a2a4a;border-radius:4px;"
            "background:#0f0f23;color:#e0e0e0;font-size:0.9em}\n");
     printf(".radio-group{display:flex;gap:16px;flex:1}\n");
@@ -220,6 +247,8 @@ static void emit_html_form(const node_config_t *cfg)
     html_escape(cfg->ports[0].label);
     printf("\" maxlength=\"8\"></div>\n");
 
+    rate_select(0, cfg->ports[0].rate);
+
     printf("<div class=\"row\"><label>Slot Monitor</label>"
            "<input type=\"number\" name=\"slot_monitor_0\" value=\"%d\" min=\"0\" max=\"512\"></div>\n",
            cfg->dmx_slot_monitor[0]);
@@ -247,6 +276,8 @@ static void emit_html_form(const node_config_t *cfg)
            "<input type=\"text\" name=\"port1_label\" value=\"");
     html_escape(cfg->ports[1].label);
     printf("\" maxlength=\"8\"></div>\n");
+
+    rate_select(1, cfg->ports[1].rate);
 
     printf("<div class=\"row\"><label>Slot Monitor</label>"
            "<input type=\"number\" name=\"slot_monitor_1\" value=\"%d\" min=\"0\" max=\"512\"></div>\n",
@@ -404,7 +435,7 @@ static int network_changed(const node_config_t *a, const node_config_t *b)
 }
 
 /* Ask the DMX daemon to exit; /etc/rc restarts it within 10 s, and it
- * reads the new config at startup. */
+ * reads the new config at startup. Called by "cgi_config restart". */
 static void restart_daemon(void)
 {
     char buf[16];
@@ -434,6 +465,16 @@ int main(int argc, char **argv)
 
     if (!method)
         method = "GET";
+
+    /* "cgi_config restart": stop the DMX daemon so that /etc/rc starts it
+     * again with the saved settings. cfgpost.cgi runs this as its LAST step,
+     * after it has switched the DMX ports off (dmxtst silentoff) and written
+     * the flash. Restarting earlier let the new daemon configure the ports
+     * first, and silentoff then left both ports off until the next restart. */
+    if (argc > 1 && strcmp(argv[1], "restart") == 0) {
+        restart_daemon();
+        return 0;
+    }
 
     /* Dispatch: "cgi_config fw" → firmware page */
     if (argc > 1 && strcmp(argv[1], "fw") == 0)
@@ -504,9 +545,8 @@ int main(int argc, char **argv)
         printf("<p style=\"margin-top:16px\"><a href=\"/cgi-bin/cfgget.cgi\">Back to configuration</a></p>\n");
         printf("</form>\n");
         printf("</body></html>\n");
-
-        /* Apply the new settings: the daemon only reads its config at startup */
-        restart_daemon();
+        /* The daemon is restarted by cfgpost.cgi ("cgi_config restart") once
+         * the ports are off and the flash is written; see main() above. */
     } else {
         emit_html_form(&cfg);
     }

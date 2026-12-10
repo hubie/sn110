@@ -64,6 +64,8 @@ int parse_mode(const char *str);
 int parse_protocol(const char *str);
 int parse_addr_mode(const char *str);
 int parse_backlight(const char *str);
+/* DMX output rate: "max", or frames per second (0 or >= DMX_RATE_MAX → 0 = max) */
+int parse_rate(const char *str);
 const char *backlight_name(int mode);
 
 #endif /* SN110_CONFIG_H */
