@@ -60,7 +60,7 @@ import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from make_chk import (MAX_CHK_SIZE, find_fs_offset, kernel_version,  # noqa: E402
-                      lookup, parse_superblock, verify_chk)
+                      lookup, parse_superblock, tested_base, verify_chk)
 
 BANK_SIZE = 0x1E0000
 BANKS = (('main', 5), ('backup', 3))     # plain name, /dev/blk number
@@ -279,6 +279,35 @@ def save_copy(folder, info):
     return path, True
 
 
+ORIGINAL_NOTE = 'original.txt'
+
+
+def record_original(folder, info):
+    """Remember the first Strand image seen in the main bank (written once)."""
+    note = os.path.join(folder, ORIGINAL_NOTE)
+    if os.path.exists(note) or not info.get('saved_as'):
+        return False
+    with open(note, 'w') as f:
+        f.write(os.path.basename(info['saved_as']) + '\n')
+    return True
+
+
+def load_original(folder):
+    """The recorded original Strand image, or None."""
+    note = os.path.join(folder, ORIGINAL_NOTE)
+    if not os.path.exists(note):
+        return None
+    with open(note) as f:
+        name = f.read().strip()
+    path = os.path.join(folder, name)
+    if not name or not os.path.exists(path):
+        return None
+    with open(path, 'rb') as f:
+        info = analyse(f'original firmware, saved copy {name}', f.read())
+    info['saved_as'] = path
+    return info if is_strand(info) else None
+
+
 def load_saved(folder):
     found = []
     if os.path.isdir(folder):
@@ -291,8 +320,40 @@ def load_saved(folder):
     return found
 
 
-def choose_base(main, backup, saved, device_kernel):
-    """Return (chosen_info, reason) or (None, explanation). Pure function."""
+def choose_base(main, backup, saved, device_kernel, purpose='install', original=None):
+    """Return (chosen_info, reason) or (None, explanation). Pure function.
+
+    purpose='install': a Strand image on the tested list (make_chk
+    TESTED_BASES) wins, wherever it is: main bank, backup bank or a saved
+    copy. A node that runs Strand v2.10.7, which the firmware must not be
+    built on, usually has v2.10.5 in its backup bank.
+
+    purpose='restore': the node's original Strand firmware wins (the first
+    Strand image seen in its main bank, recorded in the local store), so a
+    restore puts back what the node had before the open firmware.
+
+    Otherwise, both fall back to the same rule: the Strand image in the main
+    bank, else one with the kernel the node runs, else one with a newer kernel.
+    """
+    if purpose == 'install':
+        strand = ([main] if is_strand(main) else []) + \
+                 ([backup] if is_strand(backup) else []) + saved
+        tested = [c for c in strand if tested_base(c['image'])]
+        if tested:
+            c = tested[0]
+            if c is main:
+                return c, 'the main bank holds a tested Strand version: this is what the node runs now'
+            if is_strand(main):
+                why = f"the main bank holds {describe(main)}, which is not a tested base"
+            else:
+                why = f"the main bank holds {describe(main)}"
+            return c, f'{why}; this is a tested Strand version'
+    elif purpose == 'restore' and original is not None and is_strand(original):
+        if is_strand(main):
+            return main, 'the main bank already holds Strand firmware'
+        return original, ('this is the Strand firmware the node had before SN110 Open '
+                          'Firmware was first installed')
+
     if is_strand(main):
         return main, 'the main bank holds Strand firmware: this is what the node runs now'
 
@@ -346,6 +407,9 @@ def main():
     p.add_argument('--status', metavar='FILE',
                    help='write KEY=value lines for the shell scripts')
     p.add_argument('--save-banks', metavar='DIR', help='also save both raw banks here')
+    p.add_argument('--purpose', choices=('install', 'restore'), default='install',
+                   help='install: prefer a tested Strand version; restore: prefer the '
+                        "node's original Strand firmware (default: install)")
     a = p.parse_args()
 
     if not os.path.exists(FLASHREAD_BFLT):
@@ -392,10 +456,14 @@ def main():
             info['saved_as'] = path
             if created:
                 print(f"  Saved a copy of the {info['label']}'s Strand firmware: {path}")
+    if is_strand(main_info) and record_original(folder, main_info):
+        print(f"  Recorded it as this node's original firmware (for restore.sh)")
+    original = load_original(folder)
     saved = [s for s in load_saved(folder)
              if all(s['image'] != i['image'] for i in (main_info, backup_info))]
 
-    chosen, reason = choose_base(main_info, backup_info, saved, device_kernel)
+    chosen, reason = choose_base(main_info, backup_info, saved, device_kernel,
+                                 purpose=a.purpose, original=original)
     if chosen is None:
         print('❌ No safe base image for this node.')
         print(reason)
@@ -417,6 +485,7 @@ def main():
             'NODE_MAIN_DESC': describe(main_info),
             'NODE_BACKUP_DESC': describe(backup_info),
             'NODE_BASE_DESC': f"Strand v{chosen['version'] or '?'} from the {chosen['label']}",
+            'NODE_BASE_WHY': reason,
         })
     return 0
 

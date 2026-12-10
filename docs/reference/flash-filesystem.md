@@ -80,7 +80,7 @@ walk-through, see
 |---------|--------|--------|---------------|
 | v2.6.11 | #27, 5 Sep 2003 (rtl@k2.pyewack.net) | Public (Wayback Machine, `tools/fetch_base_image.sh`) | Only boards that run v2.6.11 |
 | v2.10.5 | #257, 24 Nov 2004 (mainr@charon.stranduk.com) | Extracted from blk3 of a JTAG flash dump (`tools/extract_chk.py`) | Boards shipped with v2.10.x (board dated 16/08/2004) |
-| v2.10.7 | #28, 20 Dec 2004 (rtl@charon.stranduk.com) | Read from blk5 of a second unit with `tools/dump_node.py`. The development unit also ran it before its first custom install. Its backup bank (blk3) holds the same v2.10.5 image. | Does not work yet: the node hangs (changed DMX driver) |
+| v2.10.7 | #28, 20 Dec 2004 (rtl@charon.stranduk.com) | Read from blk5 of a second unit with `tools/dump_node.py`. The development unit also ran it before its first custom install. Its backup bank (blk3) holds the same v2.10.5 image. | Not tested yet with the kernel stack fix |
 
 To check what a device runs: `telnet <ip>` then `cat /proc/version`, or run
 `python3 tools/make_chk.py --check-device <ip>`.
