@@ -84,6 +84,7 @@ nav:
     - "File changes lost on reboot": solutions/integration-issues/ram-filesystem-persistence-across-reboot.md
     - "Node hangs with DMX output (kernel stack bug)": solutions/runtime-errors/kernel-stack-bug-hang.md
     - "Node hangs on a software reboot (SDRAM burst)": solutions/runtime-errors/reboot-hang-sdram-burst.md
+    - "Node freezes with 1,4:OUI (ARMv5 divide code)": solutions/runtime-errors/armv5-divide-crash.md
 
 extra:
   social:

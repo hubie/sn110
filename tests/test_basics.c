@@ -22,6 +22,7 @@
 #include "../src/shownet/shownet.h"
 #include "../src/config/config.h"
 #include "../src/cgi/cgi_parse.h"
+#include "../src/oabi/udivmod.h"
 
 /* Mock DMX test helpers (from dmx_mock.c) */
 extern const uint8_t *mock_dmx_get_tx_buf(int fd);
@@ -1137,6 +1138,48 @@ static void test_config_ip_octet_validation(void) {
     assert(parse_ip("192.168.0.999") == 0);
 }
 
+
+/* The device's divide helpers (src/oabi/udivmod.h) must match C's / and %. */
+static void check_udiv(unsigned int n, unsigned int d) {
+    unsigned int r, q = sn110_udivmod(n, d, &r);
+    assert(q == n / d && r == n % d);
+}
+
+static void check_idiv(int n, int d) {
+    int r, q = sn110_idivmod(n, d, &r);
+    assert(q == n / d && r == n % d);
+}
+
+static void test_udivmod(void) {
+    static const unsigned int edge[] = {
+        0, 1, 2, 3, 7, 10, 59, 60, 61, 999, 1000, 1001, 65535, 65536,
+        0x7FFFFFFFu, 0x80000000u, 0x80000001u, 0xFFFFFFFEu, 0xFFFFFFFFu
+    };
+    unsigned int i, j, x = 12345;
+    unsigned int r;
+
+    for (i = 0; i < sizeof(edge) / sizeof(edge[0]); i++)
+        for (j = 0; j < sizeof(edge) / sizeof(edge[0]); j++)
+            if (edge[j])
+                check_udiv(edge[i], edge[j]);
+    for (i = 0; i < 200000; i++) {
+        unsigned int n, d;
+        x = x * 1103515245u + 12345u; n = x;
+        x = x * 1103515245u + 12345u; d = x >> (x & 31);
+        if (d)
+            check_udiv(n, d);
+        if (d && !((int)n == (-2147483647 - 1) && (int)d == -1))
+            check_idiv((int)n, (int)d);
+    }
+    check_idiv(-7, 2);
+    check_idiv(7, -2);
+    check_idiv(-7, -2);
+    check_idiv(-2147483647 - 1, 3);
+    check_idiv(-2147483647 - 1, 2147483647);
+    /* Division by zero gives 0 (libgcc would raise SIGFPE) */
+    assert(sn110_udivmod(5, 0, &r) == 0 && r == 5);
+}
+
 /* ========================================================================= */
 /* Main                                                                      */
 /* ========================================================================= */
@@ -1150,6 +1193,7 @@ int main(void) {
     TEST(dmx_frame_size);
     TEST(dmx_mode_values);
     TEST(dmx_ioctl_constants);
+    TEST(udivmod);
 
     printf("\nMock DMX Driver:\n");
     TEST(mock_open_close);
