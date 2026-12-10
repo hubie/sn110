@@ -127,6 +127,10 @@ static void parse_formdata(const char *body, node_config_t *cfg)
             cfg->lcd_contrast = _clamp(atoi(val), 0, 63);
         else if (strcmp(key, "lcd_backlight") == 0)
             cfg->lcd_backlight = parse_backlight(val);
+        else if (strcmp(key, "port0_rate") == 0)
+            cfg->ports[0].rate = parse_rate(val);
+        else if (strcmp(key, "port1_rate") == 0)
+            cfg->ports[1].rate = parse_rate(val);
         else if (strcmp(key, "slot_monitor_0") == 0)
             cfg->dmx_slot_monitor[0] = _clamp(atoi(val), 0, 512);
         else if (strcmp(key, "slot_monitor_1") == 0)

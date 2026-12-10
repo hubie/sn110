@@ -29,7 +29,7 @@ static int dmx_real_open(const char *device)
     return open(device, O_RDWR);
 }
 
-static int dmx_real_set_mode(int fd, int mode)
+static int dmx_real_set_mode(int fd, int mode, int rate)
 {
     struct dmx_config cfg;
     int nonblock = 1;
@@ -46,7 +46,7 @@ static int dmx_real_set_mode(int fd, int mode)
     cfg.mode = mode;
     if (mode == DMX_MODE_TX) {
         cfg.buf_size = DMX_UNIVERSE_SIZE;
-        cfg.rate = DMX_FRAME_PERIOD_MS;
+        cfg.rate = dmx_period_ms(rate);
     }
     /* RX and OFF modes: buf_size=0, rate=0 (per dmxtst) */
 
