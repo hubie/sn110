@@ -20,6 +20,8 @@ and v2.10.5 in the backup bank):
   512 slots arrive correctly.
 - About 80 ms from sACN in, through DMX out and DMX in, back to sACN out.
 - 25 minutes under heavy load with no fault, on both Strand kernels.
+- Software reboots (from the web page or after a settings save): no hangs
+  in 41 reboots. Strand's own kernel hangs in about 2 of 5.
 - The web settings page, the LCD and settings that survive a power cut.
 
 ## What has not been tested yet
@@ -51,7 +53,10 @@ and v2.10.5 in the backup bank):
 Follow the [installation guide](deploying.md). Two things to know:
 
 - After the installer says "Flash update triggered", wait 3 minutes. If the
-  node does not come back, switch it off and on again. This is safe.
+  node does not come back, switch it off and on again. This is safe. (The
+  reboot at the end of the first install still runs Strand's kernel, which
+  can hang on a reboot. Later reboots run the open firmware's kernel, which
+  fixes this.)
 - If the node stops responding during the upload (this can happen once, on
   Strand's original firmware), switch it off and on, and run the installer
   again.

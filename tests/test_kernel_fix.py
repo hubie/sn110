@@ -82,6 +82,42 @@ class KernelFix(unittest.TestCase):
         self.assertEqual(make_chk.chk_checksum(buggy[4:]), make_chk.chk_checksum(fixed[4:]))
 
 
+def reset_image(hard_reset=kf.HARD_RESET_NOW, loop=kf.FLASH_LOOP_CODE, copies=1):
+    """A fake image: the bootloader loop at 0x100C, hard_reset_now at 0x38AC."""
+    img = bytearray(0x4000)
+    img[kf.FLASH_LOOP_OFFSET:kf.FLASH_LOOP_OFFSET + 8] = code(loop)
+    for k in range(copies):
+        img[0x38AC + 0x100 * k:0x38BC + 0x100 * k] = code(hard_reset)
+    return bytes(img)
+
+
+class ResetFix(unittest.TestCase):
+
+    def test_patches_hard_reset_now(self):
+        fixed, status = kf.fix_reset(reset_image())
+        self.assertEqual(status, 'fixed')
+        self.assertEqual(fixed[0x38AC:0x38BC], code(kf.HARD_RESET_FIXED))
+        # the jump goes to the loop's flash address in the backup bank
+        self.assertEqual(kf.HARD_RESET_FIXED[3] - 0x10000000, kf.FLASH_LOOP_OFFSET)
+
+    def test_idempotent(self):
+        once, _ = kf.fix_reset(reset_image())
+        twice, status = kf.fix_reset(once)
+        self.assertEqual((twice, status), (once, 'already fixed'))
+
+    def test_needs_the_flash_loop(self):
+        img = reset_image(loop=(0, 0))
+        self.assertEqual(kf.fix_reset(img), (img, 'no flash loop'))
+
+    def test_ambiguous_is_left_alone(self):
+        img = reset_image(copies=2)
+        self.assertEqual(kf.fix_reset(img), (img, 'not found'))
+
+    def test_missing_is_left_alone(self):
+        img = reset_image(hard_reset=(0, 0, 0, 0))
+        self.assertEqual(kf.fix_reset(img), (img, 'not found'))
+
+
 class RealKernels(unittest.TestCase):
     """Uses Strand images when present (they are not in the repo)."""
 
@@ -102,9 +138,20 @@ class RealKernels(unittest.TestCase):
 
     def test_v2_10_5(self):
         self.check('sn110-2_10_5.chk')
+        self.check_reset('sn110-2_10_5.chk')
 
     def test_v2_6_11(self):
         self.check('sn110-2_6_11.chk')
+        self.check_reset('sn110-2_6_11.chk')
+
+    def check_reset(self, name):
+        with open(os.path.join(OFFICIAL, name), 'rb') as f:
+            data = f.read()
+        fixed, status = kf.fix_reset(data, make_chk.find_fs_offset(data))
+        self.assertEqual(status, 'fixed')
+        at = data.find(code(kf.HARD_RESET_NOW))      # 0x38AC in v2.10.x, 0x3780 in v2.6.11
+        self.assertEqual(fixed[at:at + 16], code(kf.HARD_RESET_FIXED))
+        self.assertEqual(fixed[:at] + fixed[at + 16:], data[:at] + data[at + 16:])
 
 
 if __name__ == '__main__':
