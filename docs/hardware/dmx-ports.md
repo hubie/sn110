@@ -52,7 +52,7 @@ struct dmx_config {         /* 16 bytes total */
     uint8_t  mode;          /* offset 0:  0=OFF, 1=TX, 2=RX, 3=RAW */
     uint8_t  flags;         /* offset 1:  always 0 in dmxtst */
     uint16_t buf_size;      /* offset 2:  512 for TX, 0 otherwise */
-    uint16_t rate;          /* offset 4:  100 for TX, 0 otherwise */
+    uint16_t rate;          /* offset 4:  TX frame period in ms (min 25), 0 otherwise */
     char     label[8];      /* offset 6:  up to 8-char label string */
     uint8_t  reserved;      /* offset 14: always 0 */
     uint8_t  pad;           /* offset 15: struct padding */
@@ -64,9 +64,20 @@ struct dmx_config {         /* 16 bytes total */
 | Value | Name | Description | buf_size | rate | FIONBIO |
 |-------|------|-------------|----------|------|---------|
 | 0 | OFF | Disable DMX port | 0 | 0 | No |
-| 1 | TX | DMX transmit | 512 | 100 | No |
+| 1 | TX | DMX transmit | 512 | 25 (see below) | No |
 | 2 | RX | DMX receive | 0 | 0 | Yes |
 | 3 | RAW | Raw serial buffer (no wire I/O) | 0 | 0 | Yes |
+
+In TX mode, `rate` is the **frame period in milliseconds**: the driver sends
+the whole frame buffer again every `rate` ms, whether or not new data was
+written, and never faster than every 25 ms. Measured on both ports with 512
+slots (unit A, 2026-12-09, Strand v2.10.7 and v2.10.5 kernels):
+
+| `rate` | Frames per second | Note |
+|---|---|---|
+| 100 | 9.8 | The value `dmxtst` uses, and what earlier builds of the open firmware used. Too slow for live use |
+| 30 | 32.6 | What Strand's own `lxnetdmx` uses |
+| 25 | 39.0 | The driver's minimum, and what the open firmware uses. A 512-slot frame takes about 23 ms on the wire, so this is close to the DMX maximum (about 44 Hz) |
 
 Additional modes supported by the `dmxtst` test utility:
 

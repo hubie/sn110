@@ -39,14 +39,14 @@ static int dmx_real_set_mode(int fd, int mode)
     /*
      * Configure the DMX port via ioctl.
      * Mode values (corrected from dmxtst binary analysis):
-     *   1=TX (buf_size=512, rate=100), 2=RX, 3=RAW
+     *   1=TX (buf_size=512, rate=frame period in ms), 2=RX, 3=RAW
      * TX port: set driver to TX mode so the UART is configured for output.
      * RX port: set driver to RX mode so the UART listens for incoming DMX.
      */
     cfg.mode = mode;
     if (mode == DMX_MODE_TX) {
         cfg.buf_size = DMX_UNIVERSE_SIZE;
-        cfg.rate = 100;
+        cfg.rate = DMX_FRAME_PERIOD_MS;
     }
     /* RX and OFF modes: buf_size=0, rate=0 (per dmxtst) */
 

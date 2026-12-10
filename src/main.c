@@ -547,36 +547,64 @@ int main(int argc, char *argv[])
          * Poll protocol sockets directly — non-blocking recv().
          * (select() is broken for UDP on this Linux 2.0 kernel)
          */
+        /*
+         * Read EVERY waiting packet, not just one. The loop runs about every
+         * 10 ms (one kernel tick); taking one packet per pass could not keep
+         * up with 40 packets/s per universe, so packets queued in the socket
+         * and the output lagged by ~0.8 s (measured 2026-12-09 with a DMX
+         * loopback). Sockets are non-blocking: select() is broken for UDP on
+         * this Linux 2.0 kernel. RX_MAX_PER_PASS bounds the work per pass so
+         * a flood cannot starve the DMX output.
+         */
         if (sacn_sock >= 0) {
-            sacn_packet_t sacn_pkt;
-            int src = sacn_receive(sacn_sock, &sacn_pkt);
-            if (src == 0)
-                handle_sacn_packet(&sacn_pkt);
-            /* Track recv results for debug */
-            {
-                static int recv_ok = 0, recv_fail = 0;
-                static uint32_t last_recv_dbg = 0;
-                if (src == 0) recv_ok++;
-                else recv_fail++;
-                if (now_ms() - last_recv_dbg > 5000) {
-                    last_recv_dbg = now_ms();
-                    LOG("DBG-SACN: recv ok=%d fail=%d", recv_ok, recv_fail);
+            static int recv_ok = 0, recv_bad = 0;
+            static uint32_t last_recv_dbg = 0;
+            int k, src;
+            for (k = 0; k < RX_MAX_PER_PASS; k++) {
+                sacn_packet_t sacn_pkt;
+                src = sacn_receive(sacn_sock, &sacn_pkt);
+                if (src == RX_NONE)
+                    break;
+                if (src == 0) {
+                    handle_sacn_packet(&sacn_pkt);
+                    recv_ok++;
+                } else {
+                    recv_bad++;
                 }
+            }
+            if (now_ms() - last_recv_dbg > 5000) {
+                last_recv_dbg = now_ms();
+                LOG("DBG-SACN: recv ok=%d bad=%d", recv_ok, recv_bad);
             }
         }
         if (artnet_sock >= 0) {
-            artnet_dmx_packet_t artnet_pkt;
-            if (artnet_receive(artnet_sock, &artnet_pkt) == 0)
-                handle_artnet_packet(&artnet_pkt);
+            int k, rc;
+            for (k = 0; k < RX_MAX_PER_PASS; k++) {
+                artnet_dmx_packet_t artnet_pkt;
+                rc = artnet_receive(artnet_sock, &artnet_pkt);
+                if (rc == RX_NONE)
+                    break;
+                if (rc == 0)
+                    handle_artnet_packet(&artnet_pkt);
+            }
         }
         if (shownet_sock >= 0) {
-            shownet_packet_t shownet_pkt;
-            if (shownet_receive(shownet_sock, &shownet_pkt) == 0)
-                handle_shownet_packet(&shownet_pkt);
+            int k, rc;
+            for (k = 0; k < RX_MAX_PER_PASS; k++) {
+                shownet_packet_t shownet_pkt;
+                rc = shownet_receive(shownet_sock, &shownet_pkt);
+                if (rc == RX_NONE)
+                    break;
+                if (rc == 0)
+                    handle_shownet_packet(&shownet_pkt);
+            }
         }
 
-        /* Pace the loop at ~44Hz DMX refresh rate */
-        usleep(23000);
+        /* One kernel tick (HZ = 100). The DMX driver sends frames on its own
+         * timer (DMX_FRAME_PERIOD_MS), so this only sets how quickly new data
+         * reaches it: within about 10-20 ms. (23000 here used to round up to
+         * 30 ms, a loop of only ~33 passes a second.) */
+        usleep(10000);
 
         /* Write DMX output each cycle */
         dmx_output_cycle(ops, dmx_fds, dmx_last_write);

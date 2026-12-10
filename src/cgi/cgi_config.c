@@ -404,7 +404,7 @@ static int network_changed(const node_config_t *a, const node_config_t *b)
 }
 
 /* Ask the DMX daemon to exit; /etc/rc restarts it within 10 s, and it
- * reads the new config at startup. */
+ * reads the new config at startup. Called by "cgi_config restart". */
 static void restart_daemon(void)
 {
     char buf[16];
@@ -434,6 +434,16 @@ int main(int argc, char **argv)
 
     if (!method)
         method = "GET";
+
+    /* "cgi_config restart": stop the DMX daemon so that /etc/rc starts it
+     * again with the saved settings. cfgpost.cgi runs this as its LAST step,
+     * after it has switched the DMX ports off (dmxtst silentoff) and written
+     * the flash. Restarting earlier let the new daemon configure the ports
+     * first, and silentoff then left both ports off until the next restart. */
+    if (argc > 1 && strcmp(argv[1], "restart") == 0) {
+        restart_daemon();
+        return 0;
+    }
 
     /* Dispatch: "cgi_config fw" → firmware page */
     if (argc > 1 && strcmp(argv[1], "fw") == 0)
@@ -504,9 +514,8 @@ int main(int argc, char **argv)
         printf("<p style=\"margin-top:16px\"><a href=\"/cgi-bin/cfgget.cgi\">Back to configuration</a></p>\n");
         printf("</form>\n");
         printf("</body></html>\n");
-
-        /* Apply the new settings: the daemon only reads its config at startup */
-        restart_daemon();
+        /* The daemon is restarted by cfgpost.cgi ("cgi_config restart") once
+         * the ports are off and the flash is written; see main() above. */
     } else {
         emit_html_form(&cfg);
     }

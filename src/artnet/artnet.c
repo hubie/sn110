@@ -156,6 +156,8 @@ int artnet_receive(int sock_fd, artnet_dmx_packet_t *pkt)
 
     n = recvfrom(sock_fd, buf, sizeof(buf), 0,
                  (struct sockaddr *)&from, &fromlen);
+    if (n <= 0)
+        return RX_NONE;
     if (n < ARTNET_MIN_DMX_LEN)
         return -1;
 

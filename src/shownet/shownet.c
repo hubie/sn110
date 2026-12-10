@@ -131,6 +131,8 @@ int shownet_receive(int sock_fd, shownet_packet_t *pkt)
     int data_len;
 
     n = recv(sock_fd, buf, sizeof(buf), 0);
+    if (n <= 0)
+        return RX_NONE;
     if (n < SHOWNET_MIN_PACKET)
         return -1;
 
