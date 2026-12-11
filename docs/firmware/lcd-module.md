@@ -55,24 +55,52 @@ Primary operating mode. Shows hostname, IP/MAC carousel, and per-port status.
 
 ```
 +----------------+
-|SN110           |  <- hostname (Line 1)
-|192.168.  2.231 |  <- IP address (Line 2, alternates with MAC)
-|u001 TX  LIVE   |  <- Port 0 status (Line 3)
-|u002 RX  LIVE   |  <- Port 1 status (Line 4)
+|SN110           |  <- hostname (Line 1; the IP address if no hostname)
+|192.168.2.231   |  <- IP address (Line 2, alternates with MAC)
+|↓U1     ↑U2     |  <- direction and universe: left half port 1, right half port 2
+|LIVE    LIVE    |  <- status of each port
 +----------------+
 ```
 
-**Line 2 carousel**: Alternates between IP address and MAC address every few
+↓ means DMX output (from the network to the port), ↑ means DMX input.
+
+**Line 2 carousel**: Alternates between IP address and MAC address every 10
 seconds.
 
 **Port status values**:
 
-| State | Display | Meaning |
-|-------|---------|---------|
-| LIVE | `LIVE` | Actively receiving/transmitting data |
-| HOLD | `HOLD nn` | Source lost, holding last values (countdown in seconds) |
-| IDLE | `IDLE` | No data, no hold active |
-| OFF | `OFF` | Port disabled in configuration |
+| Display | Meaning |
+|---------|---------|
+| `LIVE` | Actively receiving/transmitting data |
+| `HLD 4:59` | Output port: source lost, holding the last values (countdown) |
+| `SRC LOST` / `SRC OK` | Output port: shown for 2 s when its source stops or comes back |
+| `IDLE` | No data, no hold active |
+| `FAST!` | Input port: the desk sends frames back to back (alternates with `LIVE`, see below) |
+| (blank) | Port off in the configuration |
+
+#### Input warning: frames back to back
+
+A desk at its fastest DMX speed (ETC "Maximum") sends frames back to back.
+The node then gets only about every other frame
+([why](../solutions/runtime-errors/dmx-input-fast-desk.md)). While that
+happens, the input's status alternates between `LIVE` and `FAST!`, and for 4
+seconds of every 20 the display shows:
+
+```
++----------------+
+|Port 2 DMX in:  |
+|desk too fast:  |
+|only 19.5 fps   |  <- frames per second the node gets now
+|Lower DMX speed |
++----------------+
+```
+
+The settings web page shows the same warning at the top. The daemon checks
+once a second (`src/rxhealth/`): the port's receive interrupts far outnumber
+its receive-DMA interrupts in `/proc/interrupts` (about 440 to 1, against 1 to
+1 at a normal speed). The warning appears after 3 seconds of this, and goes
+away after 30 seconds without it. On a kernel without the driver fix the
+input gets no frames at all; the third line then says `no frames get in`.
 
 ### LINK_DOWN
 

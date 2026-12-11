@@ -19,6 +19,7 @@
 #include "lcd.h"
 #include "lcd_hw.h"
 #include "../common.h"
+#include "../rxhealth/rxhealth.h"
 
 #include <string.h>
 #include <stdio.h>
@@ -246,6 +247,10 @@ static void render_line3(const lcd_state_t *state)
             if (mins > 9) mins = 9; /* cap display at 9:59 */
             snprintf(half[i], sizeof(half[i]), "HLD %u:%02u",
                      (unsigned)mins, (unsigned)secs);
+        } else if (state->port[i].mode == DMX_MODE_RX && state->port[i].rx_warn != RXH_OK &&
+                   (g_carousel_tick / 2) % 2) {
+            /* Frames back to back: alternate the status with a warning */
+            snprintf(half[i], sizeof(half[i]), "FAST!");
         } else if (state->port[i].live) {
             snprintf(half[i], sizeof(half[i]), "LIVE");
         } else {
@@ -283,10 +288,45 @@ static void update_flash(const lcd_state_t *state)
     }
 }
 
+/*
+ * Warning page while a DMX input gets frames back to back, for 4 s of
+ * every 20 s. Returns 1 if it was drawn.
+ */
+#define WARN_PERIOD 20
+#define WARN_SHOW    4
+static int render_rx_warning(const lcd_state_t *state)
+{
+    char buf[LCD_COLS + 1];
+    int i;
+
+    if (g_carousel_tick % WARN_PERIOD >= WARN_SHOW)
+        return 0;
+    for (i = 0; i < LCD_PORT_COUNT; i++) {
+        if (state->port[i].mode != DMX_MODE_RX || state->port[i].rx_warn == RXH_OK)
+            continue;
+        snprintf(buf, sizeof(buf), "Port %d DMX in:", i + 1);
+        lcd_hw_write_line(0, buf);
+        lcd_hw_write_line(1, "desk too fast:");
+        if (state->port[i].rx_warn == RXH_HALF)
+            snprintf(buf, sizeof(buf), "only %u.%u fps",
+                     (unsigned)(state->port[i].rx_fps_x10 / 10),
+                     (unsigned)(state->port[i].rx_fps_x10 % 10));
+        else
+            snprintf(buf, sizeof(buf), "no frames get in");
+        lcd_hw_write_line(2, buf);
+        lcd_hw_write_line(3, "Lower DMX speed");
+        return 1;
+    }
+    return 0;
+}
+
 static void render_normal(const lcd_state_t *state, lcd_mode_t mode)
 {
     g_carousel_tick++;
     update_flash(state);
+
+    if (render_rx_warning(state))
+        return;
 
     render_line0(state);
     render_line1(state, mode);

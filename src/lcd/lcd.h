@@ -7,6 +7,10 @@
  *   NORMAL    — hostname, IP/MAC carousel, per-port state
  *   LINK_DOWN — same as NORMAL but Line 2 shows "LINK DOWN"
  *
+ * While a DMX input gets frames back to back (desk at its fastest DMX
+ * speed), its status alternates with "FAST!" and a warning page is shown
+ * for 4 s of every 20.
+ *
  * The caller (main.c) populates an lcd_state_t snapshot each tick
  * and passes it to lcd_update(). This module owns no network or DMX
  * state — it only reads the snapshot and drives the display.
@@ -38,6 +42,8 @@ typedef struct {
         int      live;            /* 1 = actively receiving/sending data */
         int      held;            /* 1 = source lost, holding last values (TX ports only) */
         uint32_t hold_remaining_ms; /* ms until hold expires (0 if not held; TX ports only) */
+        int      rx_warn;         /* RX ports: rxh_state_t — frames back to back (0 = none) */
+        uint32_t rx_fps_x10;      /* RX ports: received frames per second x10 */
     } port[LCD_PORT_COUNT];
 } lcd_state_t;
 
