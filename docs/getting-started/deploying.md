@@ -21,7 +21,7 @@ available. There are two deployment methods: permanent flash install
       [GitHub Releases](https://github.com/hubie/sn110/releases), unpack it,
       and run the commands on this page in the unpacked folder. To check the
       download: `shasum -a 256 -c SHA256SUMS` in that folder.
-    - **Build from source**: `make docker-bflt docker-cgi-bflt docker-flashread-bflt`
+    - **Build from source**: `make docker-bflt docker-cgi-bflt docker-flashread-bflt docker-rebootfix-bflt`
       (see [Building](building.md))
 
 ### Backing Up a Node First
@@ -211,7 +211,9 @@ The script:
       Type "yes" to continue:
     ```
 
-5. Uploads the image (about 1.8 MB), checks the upload byte for byte, and
+5. Repairs the reboot hang in the kernel the node runs now, in RAM only
+   (`rebootfix`, see below), so the reboot at the end of the update finishes.
+6. Uploads the image (about 1.8 MB), checks the upload byte for byte, and
    starts Strand's own update procedure. The node erases, writes and checks
    the main bank, then reboots. This takes about 1 to 2 minutes.
 
@@ -222,12 +224,15 @@ After the reboot, the open firmware runs permanently.
     the LCD freezes and the node does not answer on the network. This is a
     fault in Strand's kernel: about 2 software reboots in 5 hang
     ([details](../solutions/runtime-errors/reboot-hang-sdram-burst.md)). The
-    open firmware fixes it, but the reboot at the end of an update still runs
-    the kernel the node had *before* the update. So the first install from
-    Strand's firmware, or from an older open firmware build, can still hang.
-    **Wait 3 minutes after the installer says "Flash update triggered"**,
-    then switch the node off and on again (unplug the PoE cable for about 10
-    seconds). By then the update is written, so this is safe.
+    reboot at the end of an update runs the kernel the node had *before* the
+    update, so the installer first repairs that kernel in RAM (nothing in
+    flash changes). With this, 5 of 5 first installs from Strand's firmware
+    rebooted by themselves (2026-12-10); without it, 2 of 2 hung. If the
+    installer says it "Could not repair the running kernel's reboot", or the
+    node still does not come back, **wait 3 minutes after the installer says
+    "Flash update triggered"**, then switch the node off and on again (unplug
+    the PoE cable for about 10 seconds). By then the update is written, so
+    this is safe.
 
     To check: run `./tools/install.sh <node-ip>` again. If it says the main
     bank "already holds exactly this image", the install is complete.

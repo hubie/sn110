@@ -55,6 +55,7 @@ import shlex
 import socket
 import sys
 import time
+import urllib.error
 import urllib.request
 import zlib
 
@@ -186,12 +187,27 @@ def remove_flashread(ip):
               'and goes away at the next reboot.')
 
 
-def flashread(ip, query, size=None, timeout=180):
+def flashread(ip, query, size=None, timeout=180, attempts=4):
     """GET /cgi-bin/flashread.cgi?<query>. Returns the body after the CGI's
-    own header lines (the node's httpd passes them through as body text)."""
+    own header lines (the node's httpd passes them through as body text).
+
+    The node's httpd now and then closes a connection without any answer
+    ("Remote end closed connection without response"; seen on Strand's
+    firmware and ours, 2026-12-10). The request only reads, so try again."""
     url = f'http://{ip}/cgi-bin/flashread.cgi?{query}'
-    with urllib.request.urlopen(url, timeout=timeout) as r:
-        body = r.read()
+    for i in range(attempts):
+        try:
+            with urllib.request.urlopen(url, timeout=timeout) as r:
+                body = r.read()
+            break
+        except (ConnectionError, urllib.error.URLError) as e:
+            # RemoteDisconnected is a ConnectionError; urllib may wrap a reset
+            if isinstance(e, urllib.error.URLError) and not isinstance(e.reason, ConnectionError):
+                raise
+            if i == attempts - 1:
+                raise
+            print(f'  (the node closed the connection without an answer; trying again: {e})')
+            time.sleep(2 * (i + 1))
     sep = body.find(b'\r\n\r\n')
     if not body.startswith(b'Content-Type: ') or sep < 0:
         raise RuntimeError(f'unexpected answer for ?{query}: {body[:80]!r}')
