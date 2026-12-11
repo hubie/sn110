@@ -37,7 +37,9 @@ and v2.10.5 in the backup bank):
   open firmware gets about every other frame
   ([details](../solutions/runtime-errors/dmx-input-fast-desk.md)). As ETC
   [advises](https://support.etcconnect.com/ETC/Getting_Started_with_ETC_and_FAQ/Problems_with_Strand_SN110_node_receiving_DMX),
-  use a speed below the maximum for SN110 inputs.
+  use a speed below the maximum for SN110 inputs. What the input needs: at
+  least 2 ms between frames, which with all 512 channels is up to about 40
+  frames per second.
 - Running for days or weeks without a restart.
 - SN110 units with other Strand versions. The installer tells you which
   version your unit has.

@@ -243,9 +243,10 @@ def _find_all(data, needle):
 # Strand's v2.10.5 DMX driver receives each frame by DMA. When a break
 # arrives, it starts the DMA into an 8191-byte buffer (DMA count 0x1FFF). The
 # serial port's receive character gap timer closes the buffer when the line
-# has been idle for 333 us; the driver then checks the frame and delivers it.
-# A desk that sends frames back to back leaves less idle time than that after
-# the last slot, so the buffer stays open: frame after frame goes into it
+# has been idle for about 1.7 ms (measured; the NS7520 manual's formula gives
+# 0.33 ms); the driver then checks the frame and delivers it. A desk that
+# sends frames back to back leaves less time than that after the last slot,
+# so the buffer stays open: frame after frame goes into it
 # until it is full. The driver drops each of those 8191-byte "frames" (wrong
 # length), and the input delivers nothing. ETC's own advice is to set their
 # desks to a slower DMX speed for these nodes. Measured with an ETC Element
