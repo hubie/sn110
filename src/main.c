@@ -27,6 +27,7 @@
 #include "shownet/shownet.h"
 #include "config/config.h"
 #include "lcd/lcd.h"
+#include "httpdguard/httpdguard.h"
 
 #include <string.h>
 #include <signal.h>
@@ -92,6 +93,31 @@ static uint32_t now_ms(void)
     gettimeofday(&tv, NULL);
     return (uint32_t)(tv.tv_sec * 1000 + tv.tv_usec / 1000);
 }
+
+/* ========================================================================= */
+/* Web server open-file guard (see httpdguard.h)                             */
+/* ========================================================================= */
+
+#ifndef HOST_BUILD
+static void check_httpd_fds(void)
+{
+    char txt[16], path[40];
+    int fd = open(HTTPD_PID_PATH, O_RDONLY, 0), n, pid;
+
+    if (fd < 0)
+        return;
+    n = read(fd, txt, sizeof(txt) - 1);
+    close(fd);
+    if (n <= 0)
+        return;
+    txt[n] = '\0';
+    pid = httpd_fd_probe_path(path, sizeof(path), txt, HTTPD_FD_LIMIT);
+    if (pid > 1 && access(path, F_OK) == 0) {
+        LOG("httpd has %d+ files open (it leaks 2 per CGI request): restarting it", HTTPD_FD_LIMIT);
+        kill(pid, SIGTERM);
+    }
+}
+#endif
 
 /* ========================================================================= */
 /* Thread 1: Network receiver                                                */
@@ -667,6 +693,7 @@ int main(int argc, char *argv[])
                 int p;
 
                 g_lcd_last_update_ms = now;
+                check_httpd_fds();
 
                 /* Populate LCD state snapshot */
                 memset(&ls, 0, sizeof(ls));

@@ -24,6 +24,7 @@
 #include "../src/config/config.h"
 #include "../src/cgi/cgi_parse.h"
 #include "../src/oabi/udivmod.h"
+#include "../src/httpdguard/httpdguard.h"
 
 /* Mock DMX test helpers (from dmx_mock.c) */
 extern const uint8_t *mock_dmx_get_tx_buf(int fd);
@@ -1252,6 +1253,32 @@ static void test_cgi_parse_rate(void) {
 /* Main                                                                      */
 /* ========================================================================= */
 
+/* ========================================================================= */
+/* httpd open-file guard                                                     */
+/* ========================================================================= */
+
+static void test_httpd_probe_path(void) {
+    char p[40];
+    assert(httpd_fd_probe_path(p, sizeof(p), "27\n", 200) == 27);
+    assert(strcmp(p, "/proc/27/fd/200") == 0);
+    assert(httpd_fd_probe_path(p, sizeof(p), " 32767", 255) == 32767);
+    assert(strcmp(p, "/proc/32767/fd/255") == 0);
+    assert(httpd_fd_probe_path(p, sizeof(p), "472", 0) == 472);
+    assert(strcmp(p, "/proc/472/fd/0") == 0);
+}
+
+static void test_httpd_probe_path_rejects(void) {
+    char p[40], small[20];
+    assert(httpd_fd_probe_path(p, sizeof(p), "", 200) == -1);
+    assert(httpd_fd_probe_path(p, sizeof(p), "\n", 200) == -1);
+    assert(httpd_fd_probe_path(p, sizeof(p), "abc", 200) == -1);
+    assert(httpd_fd_probe_path(p, sizeof(p), "0", 200) == -1);    /* never signal pid 0 */
+    assert(httpd_fd_probe_path(p, sizeof(p), "1", 200) == -1);    /* or init */
+    assert(httpd_fd_probe_path(p, sizeof(p), "1234567", 200) == -1);
+    assert(httpd_fd_probe_path(p, sizeof(p), "27", -1) == -1);
+    assert(httpd_fd_probe_path(small, sizeof(small), "27", 200) == -1);
+}
+
 int main(void) {
     printf("sn110dmx — Off-Device Test Suite\n");
     printf("================================\n\n");
@@ -1335,6 +1362,10 @@ int main(void) {
     TEST(cgi_parse_integer_bounds);
     TEST(config_mac_hex_parsing);
     TEST(config_ip_octet_validation);
+
+    printf("\nhttpd guard:\n");
+    TEST(httpd_probe_path);
+    TEST(httpd_probe_path_rejects);
 
     printf("\n================================\n");
     printf("Results: %d/%d tests passed\n", tests_passed, tests_run);
