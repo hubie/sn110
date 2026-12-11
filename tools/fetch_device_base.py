@@ -91,7 +91,12 @@ class Telnet:
                 break
             i = 0
             while i < len(b):
-                if b[i] == 255 and i + 2 < len(b) and b[i + 1] in (251, 252, 253, 254):
+                if b[i] == 255 and i + 1 < len(b) and b[i + 1] == 255:
+                    # IAC IAC: the node's telnetd now and then puts this pair into
+                    # plain shell output ("already f\xff\xffixed"); shell text
+                    # never holds a 0xFF byte, so drop it.
+                    i += 2
+                elif b[i] == 255 and i + 2 < len(b) and b[i + 1] in (251, 252, 253, 254):
                     reply = 254 if b[i + 1] in (251, 252) else 252
                     self.s.sendall(bytes([255, reply, b[i + 2]]))
                     i += 3

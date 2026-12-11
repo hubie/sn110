@@ -198,6 +198,18 @@ class FlashreadRetry(unittest.TestCase):
             self.run_with(['drop'] * 4)
 
 
+class TelnetOutput(unittest.TestCase):
+
+    def test_drops_iac_iac_pairs_from_shell_text(self):
+        from unittest import mock
+        import socket as so
+        t = fdb.Telnet.__new__(fdb.Telnet)
+        chunks = [b'rebootfix: already f\xff\xffixed\r\n> ']
+        t.s = mock.Mock()
+        t.s.recv.side_effect = lambda n: chunks.pop(0) if chunks else (_ for _ in ()).throw(so.timeout())
+        self.assertEqual(t._pump(0.3), 'rebootfix: already fixed\n> ')
+
+
 class RealImage(unittest.TestCase):
     """Uses the official image when it is present (it is not in the repo)."""
 
