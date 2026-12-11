@@ -321,12 +321,12 @@ static void check_rx_health(lcd_state_t *ls, uint32_t now)
                 continue;   /* names not found (another driver): no report */
             rxh_update(&g_rxh[p], &smp, dt);
             ls->port[p].rx_warn = g_rxh[p].state;
-            ls->port[p].rx_fps_x10 = g_rxh[p].fps_x10;
+            ls->port[p].rx_fps_x10 = g_rxh[p].warn_fps_x10;
             if (g_rxh[p].state != RXH_OK && len < (int)sizeof(text) - 32)
                 len += snprintf(text + len, sizeof(text) - len, "port%d_rx=%s %u.%u\n",
                                 p + 1, g_rxh[p].state == RXH_HALF ? "half" : "none",
-                                (unsigned)(g_rxh[p].fps_x10 / 10),
-                                (unsigned)(g_rxh[p].fps_x10 % 10));
+                                (unsigned)(g_rxh[p].warn_fps_x10 / 10),
+                                (unsigned)(g_rxh[p].warn_fps_x10 % 10));
         }
     }
     if (strcmp(text, g_status_text) == 0)

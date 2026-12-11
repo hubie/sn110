@@ -42,6 +42,8 @@ rxh_state_t rxh_update(rxh_t *h, const rxh_sample_t *s, uint32_t dt_ms)
     h->fps_x10 = dt_ms ? (d.pkt * 10000u + dt_ms / 2) / dt_ms : 0;
 
     now = judge(&d);
+    if (now != RXH_OK)
+        h->warn_fps_x10 = h->fps_x10;
     if (now == h->cand) {
         if (h->run < RXH_LEAVE)
             h->run++;

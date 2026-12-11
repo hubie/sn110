@@ -1312,8 +1312,10 @@ static void test_rxh_back_to_back_with_fix(void) {
     assert(rxh_feed(&h, &c, 2, 8800, 20, 20, 0) == RXH_OK);      /* not yet */
     assert(rxh_feed(&h, &c, 1, 8800, 20, 20, 0) == RXH_HALF);    /* 3 in a row */
     assert(h.fps_x10 == 200);
-    /* desk back to a normal speed: the warning stays for RXH_LEAVE seconds */
+    /* desk back to a normal speed: the warning stays for RXH_LEAVE seconds,
+       still reporting the rate from while the problem was there */
     assert(rxh_feed(&h, &c, RXH_LEAVE - 1, 33, 33, 33, 0) == RXH_HALF);
+    assert(h.warn_fps_x10 == 200 && h.fps_x10 == 330);
     assert(rxh_feed(&h, &c, 1, 33, 33, 33, 0) == RXH_OK);
 }
 

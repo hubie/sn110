@@ -52,6 +52,9 @@ typedef struct {
     rxh_state_t  cand;      /* what the last samples point to */
     int          run;       /* samples in a row that agree with cand */
     uint32_t     fps_x10;   /* received frames per second x10 (last sample) */
+    uint32_t     warn_fps_x10; /* the same, from the last sample that showed the
+                                  problem: what the warning reports while it
+                                  stays up after the input is fine again */
 } rxh_t;
 
 void        rxh_init(rxh_t *h);

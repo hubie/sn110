@@ -187,17 +187,19 @@ static void emit_rx_warnings(void)
     for (line = buf; line && *line; line = strchr(line, '\n') ? strchr(line, '\n') + 1 : 0) {
         if (rxh_parse_status_line(line, &port, &st, fps) < 0)
             continue;
-        printf("<div class=\"warn\"><b>&#9888; Port %d DMX input: the desk sends frames "
-               "back to back.</b> This happens when a desk is set to its fastest DMX speed "
-               "(&ldquo;Maximum&rdquo; on ETC desks). ", port);
+        printf("<div class=\"warn\"><b>&#9888; Port %d DMX input: frames arrive too close "
+               "together.</b> This input needs at least 2&nbsp;ms between the end of one DMX "
+               "frame and the start of the next (with all 512 channels, up to about 40 frames "
+               "per second). Frames that arrive closer together are lost. ", port);
         if (st == RXH_HALF)
-            printf("The node gets only about every other frame (%s per second now); "
-                   "each frame it gets is complete. ", fps);
+            printf("The node gets about every other frame now (%s per second); each frame "
+                   "it gets is complete. ", fps);
         else
-            printf("The node gets no frames from it. ");
-        printf("Set the desk&rsquo;s DMX speed one step lower (&ldquo;Fast&rdquo; on ETC desks) "
-               "to get every frame. <a href=\"https://hubie.github.io/sn110/solutions/"
-               "runtime-errors/dmx-input-fast-desk/\">Why?</a></div>\n");
+            printf("The node gets no frames now. ");
+        printf("Lower the source&rsquo;s DMX frame rate, or lengthen its mark before break, "
+               "until this message goes away (within a minute). "
+               "<a href=\"https://hubie.github.io/sn110/solutions/"
+               "runtime-errors/dmx-input-fast-desk/\">Details</a></div>\n");
     }
 }
 
