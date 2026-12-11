@@ -143,9 +143,15 @@ probability of about 1 in 10^9.
 ## Notes
 
 - The reboot at the end of an install runs the kernel that the node had
-  before the install. The first install from Strand's firmware can still hang
-  at that reboot. Power-cycle the node after 3 minutes; the new image is
-  already written.
+  before the install. For the first install from Strand's firmware, that is
+  Strand's unrepaired kernel: 2 of 2 such reboots hung (v2.10.7 and v2.10.5,
+  2026-12-10, same JTAG signature). So `install.sh` and `restore.sh` first run
+  `rebootfix` (`src/rebootfix/rebootfix.c`, via `tools/live_reboot_fix.py`)
+  on the node. It makes the same 4-word change in the running kernel's code
+  in RAM (the node has no MMU), with the same checks as `fix_reset`; nothing
+  in flash changes. After that, 5 of 5 first installs rebooted by themselves.
+  If it cannot run, power-cycle the node 3 minutes after the flash started;
+  the new image is already written.
 - Strand's `reboot.cgi` says "Power cycle if not rebooted after 30
   seconds". Strand probably saw this fault too.
 - To power-cycle a test node without a person there, a Matter outlet on the

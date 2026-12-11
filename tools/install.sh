@@ -256,6 +256,18 @@ confirm() {
 
 confirm
 
+# The reboot at the end of the flash is done by the kernel that runs now. On
+# Strand's own kernel it can hang until the node is switched off and on, so
+# repair that kernel's hard_reset_now() in RAM first (tools/live_reboot_fix.py;
+# nothing in flash changes). The new image's kernel is repaired by make_chk.py.
+echo ""
+if [ -f build/rebootfix.bflt ]; then
+    python3 tools/live_reboot_fix.py "$IP" || true
+else
+    echo "  ⚠️  build/rebootfix.bflt not found: the reboot after the flash may hang"
+    echo "     (build it with: make docker-rebootfix-bflt)"
+fi
+
 # ── Flash using factory install mechanism ──────────────────────────
 #
 # The device has a two-phase install protocol (swinstal.sh + flashsw.sh):

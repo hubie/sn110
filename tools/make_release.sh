@@ -13,7 +13,7 @@
 # curl and ping on the computer: no Docker, no compiler, no git.
 #
 # Build the programs first:
-#   make docker-bflt docker-cgi-bflt docker-flashread-bflt
+#   make docker-bflt docker-cgi-bflt docker-flashread-bflt docker-rebootfix-bflt
 #
 # Copyright (c) 2026 SN110 Open Firmware Contributors
 # SPDX-License-Identifier: MIT
@@ -32,13 +32,13 @@ if [ "$VERSION" != "v$FW_VERSION" ]; then
 fi
 
 NAME="sn110-open-firmware-$VERSION"
-BINARIES="build/sn110dmx.bflt build/cgi_config.bflt build/flashread.bflt"
-TOOLS="tools/install.sh tools/restore.sh tools/make_chk.py tools/fetch_device_base.py"
+BINARIES="build/sn110dmx.bflt build/cgi_config.bflt build/flashread.bflt build/rebootfix.bflt"
+TOOLS="tools/install.sh tools/restore.sh tools/make_chk.py tools/fetch_device_base.py tools/kernel_fix.py tools/live_reboot_fix.py"
 
 for f in $BINARIES; do
     if [ ! -f "$f" ]; then
         echo "❌ $f not found. Build first:"
-        echo "   make docker-bflt docker-cgi-bflt docker-flashread-bflt"
+        echo "   make docker-bflt docker-cgi-bflt docker-flashread-bflt docker-rebootfix-bflt"
         exit 1
     fi
 done
@@ -52,6 +52,12 @@ cp $BINARIES "$DEST/build/"
 cp $TOOLS "$DEST/tools/"
 cp tools/web/* "$DEST/tools/web/"
 cp README.md LICENSE "$DEST/"
+# The bundled tools must run from the bundle alone: import each one there,
+# away from the repository (a missing module, such as kernel_fix.py, stops here).
+if ! (cd "$STAGE" && python3 -I -c "import sys; sys.path.insert(0, '$NAME/tools'); import make_chk, fetch_device_base, kernel_fix, live_reboot_fix"); then
+    echo "❌ The bundled tools do not import from the bundle (a file is missing from TOOLS)"
+    exit 1
+fi
 echo "$VERSION" > "$DEST/VERSION"
 (cd "$DEST" && { shasum -a 256 build/*.bflt 2>/dev/null || sha256sum build/*.bflt; } > SHA256SUMS)
 
