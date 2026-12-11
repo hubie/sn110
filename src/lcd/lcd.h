@@ -8,8 +8,8 @@
  *   LINK_DOWN — same as NORMAL but Line 2 shows "LINK DOWN"
  *
  * While a DMX input gets frames back to back (desk at its fastest DMX
- * speed), its status alternates with "FAST!" and a warning page is shown
- * for 4 s of every 20.
+ * speed), its status gets a ‼ (LIVE ‼) and the Line 1 carousel gets an
+ * extra item ("‼P2 in 19.5fps"); the web page explains it.
  *
  * The caller (main.c) populates an lcd_state_t snapshot each tick
  * and passes it to lcd_update(). This module owns no network or DMX

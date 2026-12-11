@@ -75,32 +75,31 @@ seconds.
 | `HLD 4:59` | Output port: source lost, holding the last values (countdown) |
 | `SRC LOST` / `SRC OK` | Output port: shown for 2 s when its source stops or comes back |
 | `IDLE` | No data, no hold active |
-| `FAST!` | Input port: the desk sends frames back to back (alternates with `LIVE`, see below) |
+| `LIVE ‼` | Input port: frames arrive too close together, so some are lost (see below) |
 | (blank) | Port off in the configuration |
 
-#### Input warning: frames back to back
+#### Input warning: frames too close together
 
-A desk at its fastest DMX speed (ETC "Maximum") sends frames back to back.
-The node then gets only about every other frame
-([why](../solutions/runtime-errors/dmx-input-fast-desk.md)). While that
-happens, the input's status alternates between `LIVE` and `FAST!`, and for 4
-seconds of every 20 the display shows:
+If a source sends DMX frames with too little idle time between them, the
+input loses some of them ([why](../solutions/runtime-errors/dmx-input-fast-desk.md)).
+While that happens, the port's status shows `LIVE ‼`, and the Line 2
+carousel gets a third item with the rate the node gets now:
 
 ```
 +----------------+
-|Port 2 DMX in:  |
-|desk too fast:  |
-|only 19.5 fps   |  <- frames per second the node gets now
-|Lower DMX speed |
+|SN110           |
+|‼P2 in 19.5fps  |  <- extra carousel item, 10 s in every 30
+|↓U1     ↑U2     |
+|LIVE    LIVE ‼  |
 +----------------+
 ```
 
-The settings web page shows the same warning at the top. The daemon checks
+The settings web page explains the warning at the top. The daemon checks
 once a second (`src/rxhealth/`): the port's receive interrupts far outnumber
 its receive-DMA interrupts in `/proc/interrupts` (about 440 to 1, against 1 to
-1 at a normal speed). The warning appears after 3 seconds of this, and goes
-away after 30 seconds without it. On a kernel without the driver fix the
-input gets no frames at all; the third line then says `no frames get in`.
+1 normally). The warning appears after 3 seconds of this, and goes away after
+30 seconds without it. On a kernel without the driver fix the input gets no
+frames at all; the carousel item then says `‼P2 in: none`.
 
 ### LINK_DOWN
 
