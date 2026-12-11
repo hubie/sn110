@@ -31,13 +31,13 @@ and v2.10.5 in the backup bank):
   most useful things to try.
 - Real fixtures and dimmers, and a DMX analyzer. If a fixture flickers,
   ignores the signal or behaves strangely, tell us.
-- DMX input from a desk at its fastest DMX speed. ETC
-  [advises](https://support.etcconnect.com/ETC/Getting_Started_with_ETC_and_FAQ/Problems_with_Strand_SN110_node_receiving_DMX)
-  the "slow" DMX speed for SN110 nodes (more than 6 ms between frames). In
-  our loopback test, Strand's v2.10.5 firmware and the open firmware both
-  received every frame with 2.9 ms between frames, the shortest gap an
-  SN110 can send itself. A desk can send frames closer together. If you
-  have an ETC desk, please try its fast setting with a port set to input.
+- DMX input from desks other than an ETC Element. With an Element (tested
+  2026-12-09), "Slow" and "Fast" give every frame. At "Maximum" the desk
+  sends frames back to back: Strand's firmware gets no input at all, and the
+  open firmware gets about every other frame
+  ([details](../solutions/runtime-errors/dmx-input-fast-desk.md)). As ETC
+  [advises](https://support.etcconnect.com/ETC/Getting_Started_with_ETC_and_FAQ/Problems_with_Strand_SN110_node_receiving_DMX),
+  use a speed below the maximum for SN110 inputs.
 - Running for days or weeks without a restart.
 - SN110 units with other Strand versions. The installer tells you which
   version your unit has.

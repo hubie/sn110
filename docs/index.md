@@ -30,6 +30,7 @@ Compared with Strand's own firmware:
 | **DMX output rate** | about 33 frames/s | about 39 frames/s, near the maximum for 512 slots |
 | **Random freezes with DMX output** | after seconds to minutes ([kernel bug](solutions/runtime-errors/kernel-stack-bug-hang.md)) | kernel repaired by the installer |
 | **Software reboots** | about 2 in 5 never finish ([details](solutions/runtime-errors/reboot-hang-sdram-burst.md)) | no hangs in 41 test reboots |
+| **DMX input, desk at "Maximum" speed** | nothing ([ETC FAQ](https://support.etcconnect.com/ETC/Getting_Started_with_ETC_and_FAQ/Problems_with_Strand_SN110_node_receiving_DMX)) | about every other frame ([details](solutions/runtime-errors/dmx-input-fast-desk.md)); "Fast" gives every frame on both |
 | **Network address** | DHCP or static | DHCP with a static fallback, set from the web page |
 | **Output rate** | fixed | per port: maximum or slower, down to 1 frame/s |
 | **Display** | name, IP address, "DMX Out" / "DMX In" per port | also each port's universe, live data, hold countdown, link down |

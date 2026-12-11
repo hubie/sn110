@@ -54,6 +54,11 @@ Compared with Strand's own firmware, the open firmware also:
   tells you to power-cycle if nothing happens. With the open firmware: no
   hangs in 41 test reboots.
   ([Details](docs/solutions/runtime-errors/reboot-hang-sdram-burst.md))
+- 🎚️ **DMX input from fast desks.** A desk set to its fastest DMX speed
+  (ETC "Maximum") sends frames back to back, and Strand's firmware then
+  receives nothing. The open firmware still gets about every other frame.
+  For every frame, use the desk's "Fast" setting, as ETC advises.
+  ([Details](docs/solutions/runtime-errors/dmx-input-fast-desk.md))
 - 🌐 **DHCP with a static fallback.** The node asks for an address, and
   uses the static address if no DHCP server answers.
 - 📟 **A display you can read at a glance.** Strand's LCD shows the name,

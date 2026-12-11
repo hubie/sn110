@@ -60,7 +60,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from kernel_fix import fix_late_allocs, fix_reset  # noqa: E402
+from kernel_fix import fix_dmx_rx, fix_late_allocs, fix_reset  # noqa: E402
 import zlib
 
 DEFAULT_BASE = 'dump/official-firmware/sn110-2_10_5.chk'
@@ -680,7 +680,8 @@ def main():
     parser.add_argument('--file', action='append', default=[], metavar='/DEST=SRC[:MODE]',
                         help='Create or replace a file in the image (repeatable)')
     parser.add_argument('--no-kernel-fix', action='store_true',
-                        help='Do not fix the kernel stack bug or the reboot hang (see tools/kernel_fix.py); '
+                        help='Do not fix the kernel stack bug, the reboot hang or DMX input from fast desks '
+                             '(see tools/kernel_fix.py); '
                              'for testing only')
     parser.add_argument('--verify-only', action='store_true',
                         help='Only verify the base .chk checksum, then exit')
@@ -725,6 +726,10 @@ def main():
         print("Reboot:     " + {'fixed': 'can hang after a software reboot (fixed when an image is built)',
                                 'already fixed': 'reboot hang already fixed'}.get(
                                     status, f'reboot hang cannot be fixed in this image ({status})'))
+        status = fix_dmx_rx(data, find_fs_offset(data))[1]
+        print("DMX input:  " + {'fixed': 'no input from desks that send frames back to back (fixed when an image is built)',
+                                'already fixed': 'input from desks that send frames back to back already fixed'}.get(
+                                    status, 'driver not recognised; input from fast desks is not changed'))
         sys.exit(0 if ok and len(data) <= MAX_CHK_SIZE else 1)
 
     if args.verify_only:
@@ -764,6 +769,13 @@ def main():
         else:
             print(f"  ⚠️  Kernel reboot hang not fixed ({status}): software reboots can "
                   f"hang until the node is switched off and on")
+        # DMX input from desks that send frames back to back (ETC "Maximum"):
+        # receive at most 513 bytes per DMA buffer (tools/kernel_fix.py, fix_dmx_rx).
+        base, status = fix_dmx_rx(base, fs_offset)
+        if status in ('fixed', 'already fixed'):
+            print(f"  DMX input from fast desks: {status}")
+        else:
+            print("  DMX input from fast desks: driver not recognised, not changed")
 
     # Files to put into the image: (destination path, source file, mode)
     files = [('/usr/bin/lxnetdmx', args.firmware, 0o755)]
