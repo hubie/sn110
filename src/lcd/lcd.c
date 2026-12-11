@@ -19,6 +19,7 @@
 #include "lcd.h"
 #include "lcd_hw.h"
 #include "../common.h"
+#include "../rxhealth/rxhealth.h"
 
 #include <string.h>
 #include <stdio.h>
@@ -65,6 +66,7 @@ static port_flash_t g_flash[LCD_PORT_COUNT];
 /* CP437 direction arrows — physical orientation relative to ports below display */
 #define GLYPH_RX  '\x18'  /* ↑ up arrow: data coming UP from port/cable */
 #define GLYPH_TX  '\x19'  /* ↓ down arrow: data going DOWN to port/cable */
+#define GLYPH_ALERT '\x13' /* ‼ : an input gets frames back to back */
 
 /* ========================================================================= */
 /* Formatting helpers                                                        */
@@ -169,23 +171,46 @@ static void render_line0(const lcd_state_t *state)
     }
 }
 
-/* Line 1: IP/MAC carousel (or LINK DOWN) */
+/* First DMX input that gets frames back to back, or -1 */
+static int warned_rx_port(const lcd_state_t *state)
+{
+    int i;
+
+    for (i = 0; i < LCD_PORT_COUNT; i++)
+        if (state->port[i].mode == DMX_MODE_RX && state->port[i].rx_warn != RXH_OK)
+            return i;
+    return -1;
+}
+
+/*
+ * Line 1: carousel, 10 s per item: IP and MAC (only the MAC when Line 0
+ * already shows the IP), plus "‼P2 in 19.5fps" while a DMX input gets
+ * frames back to back (the web page explains it). Or LINK DOWN.
+ */
 static void render_line1(const lcd_state_t *state, lcd_mode_t mode)
 {
     char buf[17];
+    int warn = warned_rx_port(state);
+    int items = (state->hostname[0] ? 2 : 1) + (warn >= 0);
+    int item = (int)((g_carousel_tick / 10) % (unsigned)items);
 
     if (mode == MODE_LINK_DOWN) {
         lcd_hw_write_line(1, "LINK DOWN");
         return;
     }
 
-    if (!state->hostname[0]) {
-        /* No hostname → IP is on Line 0, MAC always on Line 1 */
+    if (warn >= 0 && item == items - 1) {
+        if (state->port[warn].rx_warn == RXH_HALF)
+            snprintf(buf, sizeof(buf), "%cP%d in %u.%ufps", GLYPH_ALERT, warn + 1,
+                     (unsigned)(state->port[warn].rx_fps_x10 / 10),
+                     (unsigned)(state->port[warn].rx_fps_x10 % 10));
+        else
+            snprintf(buf, sizeof(buf), "%cP%d in: none", GLYPH_ALERT, warn + 1);
+    } else if (!state->hostname[0] || item == 1) {
+        /* No hostname → IP is on Line 0, so Line 1 shows the MAC */
         format_mac(buf, sizeof(buf), state->mac);
-    } else if ((g_carousel_tick / 10) % 2 == 0) {
-        format_ip(buf, sizeof(buf), state->ip_addr);
     } else {
-        format_mac(buf, sizeof(buf), state->mac);
+        format_ip(buf, sizeof(buf), state->ip_addr);
     }
     lcd_hw_write_line(1, buf);
 }
@@ -247,7 +272,11 @@ static void render_line3(const lcd_state_t *state)
             snprintf(half[i], sizeof(half[i]), "HLD %u:%02u",
                      (unsigned)mins, (unsigned)secs);
         } else if (state->port[i].live) {
-            snprintf(half[i], sizeof(half[i]), "LIVE");
+            /* ‼ after the status: this input gets frames back to back */
+            if (state->port[i].mode == DMX_MODE_RX && state->port[i].rx_warn != RXH_OK)
+                snprintf(half[i], sizeof(half[i]), "LIVE %c", GLYPH_ALERT);
+            else
+                snprintf(half[i], sizeof(half[i]), "LIVE");
         } else {
             snprintf(half[i], sizeof(half[i]), "IDLE");
         }
@@ -287,6 +316,7 @@ static void render_normal(const lcd_state_t *state, lcd_mode_t mode)
 {
     g_carousel_tick++;
     update_flash(state);
+
 
     render_line0(state);
     render_line1(state, mode);

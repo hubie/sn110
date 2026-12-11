@@ -1252,6 +1252,102 @@ static void test_cgi_parse_rate(void) {
 /* Main                                                                      */
 /* ========================================================================= */
 
+/* ========================================================================= */
+/* rxhealth: DMX input getting frames back to back                           */
+/* ========================================================================= */
+
+#include "../src/rxhealth/rxhealth.h"
+
+static const char *PROC_INTERRUPTS =
+    " 4:      29600   timer\n"
+    "12:          0   dmx1tx\n"
+    "15:       4629 + dmx0rx\n"
+    "22:       4628   dmx1txdma\n"
+    "25:       4628 + dmx0rxdma\n"
+    "30:        172   netarmeth\n";
+
+static const char *PROC_DMX =
+    "\nDMX512: 0\nDirtn:   Rx, Start:00000, Int  :00000, TxLen:00000\n"
+    "Write:00000, TxPkt:00000, RxPkt:01413, RxDrp:00007, RxErr:00000, RxLen:00512\n"
+    "\nDMX512: 1\nDirtn:   Tx, Start:00000, Int  :00025, TxLen:00512\n"
+    "Write:00000, TxPkt:01415, RxPkt:00000, RxDrp:00000, RxErr:00000, RxLen:00000\n";
+
+static void test_rxh_parse(void) {
+    uint32_t a = 0, b = 0;
+    assert(rxh_parse_interrupts(PROC_INTERRUPTS, 0, &a, &b) == 0);
+    assert(a == 4629 && b == 4628);
+    assert(rxh_parse_interrupts(PROC_INTERRUPTS, 1, &a, &b) == -1);   /* port 1 is TX */
+    assert(rxh_parse_proc_dmx(PROC_DMX, 0, &a, &b) == 0);
+    assert(a == 1413 && b == 7);
+    assert(rxh_parse_proc_dmx(PROC_DMX, 1, &a, &b) == 0);
+    assert(a == 0 && b == 0);                         /* not port 0's values */
+    assert(rxh_parse_proc_dmx("", 0, &a, &b) == -1);
+}
+
+/* Feed n one-second samples with the given per-second increments */
+static rxh_state_t rxh_feed(rxh_t *h, rxh_sample_t *c, int n,
+                            uint32_t irq, uint32_t dma, uint32_t pkt, uint32_t drp) {
+    rxh_state_t st = RXH_OK;
+    int i;
+    for (i = 0; i < n; i++) {
+        c->irq += irq; c->irq_dma += dma; c->pkt = (c->pkt + pkt) & 0xFFFF; c->drp = (c->drp + drp) & 0xFFFF;
+        st = rxh_update(h, c, 1000);
+    }
+    return st;
+}
+
+static void test_rxh_normal_desk_is_ok(void) {
+    rxh_t h; rxh_sample_t c = {0, 0, 0, 0};
+    rxh_init(&h);
+    assert(rxh_feed(&h, &c, 60, 39, 39, 39, 0) == RXH_OK);
+    assert(h.fps_x10 == 390);
+    assert(rxh_feed(&h, &c, 60, 0, 0, 0, 0) == RXH_OK);          /* no desk */
+}
+
+static void test_rxh_back_to_back_with_fix(void) {
+    rxh_t h; rxh_sample_t c = {0, 0, 0, 0};
+    rxh_init(&h);
+    rxh_feed(&h, &c, 1, 39, 39, 39, 0);
+    /* measured on unit A: about 8800 receive interrupts/s, 19.5 frames/s */
+    assert(rxh_feed(&h, &c, 2, 8800, 20, 20, 0) == RXH_OK);      /* not yet */
+    assert(rxh_feed(&h, &c, 1, 8800, 20, 20, 0) == RXH_HALF);    /* 3 in a row */
+    assert(h.fps_x10 == 200);
+    /* desk back to a normal speed: the warning stays for RXH_LEAVE seconds,
+       still reporting the rate from while the problem was there */
+    assert(rxh_feed(&h, &c, RXH_LEAVE - 1, 33, 33, 33, 0) == RXH_HALF);
+    assert(h.warn_fps_x10 == 200 && h.fps_x10 == 330);
+    assert(rxh_feed(&h, &c, 1, 33, 33, 33, 0) == RXH_OK);
+}
+
+static void test_rxh_one_bad_second_is_ignored(void) {
+    rxh_t h; rxh_sample_t c = {0, 0, 0, 0};
+    rxh_init(&h);
+    rxh_feed(&h, &c, 5, 39, 39, 39, 0);
+    rxh_feed(&h, &c, 2, 8800, 20, 20, 0);
+    assert(rxh_feed(&h, &c, 1, 39, 39, 39, 0) == RXH_OK);
+    assert(rxh_feed(&h, &c, 2, 8800, 20, 20, 0) == RXH_OK);
+}
+
+static void test_rxh_back_to_back_without_fix(void) {
+    rxh_t h; rxh_sample_t c = {0, 0, 65530, 0};    /* RxPkt about to wrap */
+    rxh_init(&h);
+    rxh_feed(&h, &c, 2, 10, 10, 10, 0);             /* the first sample only primes */
+    assert(h.fps_x10 == 100);                       /* wrap handled */
+    /* Strand's driver: no frames, an oversized one dropped ~2.4 times/s */
+    assert(rxh_feed(&h, &c, 3, 3, 2, 0, 2) == RXH_NONE);
+}
+
+static void test_rxh_status_line(void) {
+    int port; rxh_state_t st; char fps[8];
+    assert(rxh_parse_status_line("port2_rx=half 19.5", &port, &st, fps) == 0);
+    assert(port == 2 && st == RXH_HALF && strcmp(fps, "19.5") == 0);
+    assert(rxh_parse_status_line("port1_rx=none 0\n", &port, &st, fps) == 0);
+    assert(port == 1 && st == RXH_NONE && strcmp(fps, "0") == 0);
+    assert(rxh_parse_status_line("port3_rx=half 1", &port, &st, fps) == -1);
+    assert(rxh_parse_status_line("port1_rx=half <b>", &port, &st, fps) == -1);   /* no markup reaches the page */
+    assert(rxh_parse_status_line("", &port, &st, fps) == -1);
+}
+
 int main(void) {
     printf("sn110dmx — Off-Device Test Suite\n");
     printf("================================\n\n");
@@ -1335,6 +1431,14 @@ int main(void) {
     TEST(cgi_parse_integer_bounds);
     TEST(config_mac_hex_parsing);
     TEST(config_ip_octet_validation);
+
+    printf("\nDMX input health (frames back to back):\n");
+    TEST(rxh_parse);
+    TEST(rxh_normal_desk_is_ok);
+    TEST(rxh_back_to_back_with_fix);
+    TEST(rxh_one_bad_second_is_ignored);
+    TEST(rxh_back_to_back_without_fix);
+    TEST(rxh_status_line);
 
     printf("\n================================\n");
     printf("Results: %d/%d tests passed\n", tests_passed, tests_run);

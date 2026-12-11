@@ -18,6 +18,7 @@
 #include "../common.h"
 #include "../config/config.h"
 #include "cgi_parse.h"
+#include "../rxhealth/rxhealth.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -129,6 +130,7 @@ static void emit_css(void)
     printf("input[type=submit]:hover{background:#c73650}\n");
     printf("a{color:#e94560}\n");
     printf("input[readonly]{opacity:0.45;border-color:#1a1a2e !important;cursor:default}\n");
+    printf(".warn{max-width:528px;margin:12px auto 0;padding:10px 16px;border:1px solid #e9a045;border-radius:6px;background:#3a2a10;color:#f3d9a4;font-size:0.9em;line-height:1.4}\n");
     printf("</style>\n");
 }
 
@@ -164,10 +166,48 @@ static void emit_nav(const char *current_page)
     printf("</div>\n");
 }
 
+/*
+ * Warning while a DMX input gets frames back to back: the daemon writes
+ * STATUS_PATH (see config.h, rxhealth.h) only while that is happening.
+ */
+static void emit_rx_warnings(void)
+{
+    char buf[256], fps[8];
+    int fd = open(STATUS_PATH, O_RDONLY, 0), n, port;
+    rxh_state_t st;
+    char *line;
+
+    if (fd < 0)
+        return;
+    n = read(fd, buf, sizeof(buf) - 1);
+    close(fd);
+    if (n <= 0)
+        return;
+    buf[n] = '\0';
+    for (line = buf; line && *line; line = strchr(line, '\n') ? strchr(line, '\n') + 1 : 0) {
+        if (rxh_parse_status_line(line, &port, &st, fps) < 0)
+            continue;
+        printf("<div class=\"warn\"><b>&#9888; Port %d DMX input: frames arrive too close "
+               "together.</b> This input needs at least 2&nbsp;ms between the end of one DMX "
+               "frame and the start of the next (with all 512 channels, up to about 40 frames "
+               "per second). Frames that arrive closer together are lost. ", port);
+        if (st == RXH_HALF)
+            printf("The node gets about every other frame now (%s per second); each frame "
+                   "it gets is complete. ", fps);
+        else
+            printf("The node gets no frames now. ");
+        printf("Lower the source&rsquo;s DMX frame rate, or lengthen its mark before break, "
+               "until this message goes away (within a minute). "
+               "<a href=\"https://hubie.github.io/sn110/solutions/"
+               "runtime-errors/dmx-input-fast-desk/\">Details</a></div>\n");
+    }
+}
+
 static void emit_html_form(const node_config_t *cfg)
 {
     emit_header(cfg, "Configuration");
     emit_nav("config");
+    emit_rx_warnings();
 
     printf("<form method=\"POST\" action=\"/cgi-bin/cfgpost.cgi\">\n");
 
