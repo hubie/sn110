@@ -61,6 +61,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kernel_fix import fix_late_allocs, fix_reset  # noqa: E402
+from httpd_fix import fix_httpd_cgi_leak  # noqa: E402
 import zlib
 
 DEFAULT_BASE = 'dump/official-firmware/sn110-2_10_5.chk'
@@ -789,6 +790,25 @@ def main():
         change = f"{old_size} → {len(data)}" if old_size is not None else f"{len(data)}"
         print(f"  {action:8s} {dest} ({change} bytes, {mode:o}) ← {src}")
 
+    # Fix two leaks in Strand's web server (tools/httpd_fix.py). Without
+    # this, httpd keeps two files open after every settings-page load, and
+    # the node stops answering after about 125 loads; it also loses about
+    # 400 bytes of memory per load.
+    if not any(dest == '/sbin/httpd' for dest, _, _ in files):
+        inum = lookup(fs_bytes, sb, '/sbin/httpd')
+        if inum is None:
+            print("  ⚠️  /sbin/httpd not found: web server leaks not fixed")
+        else:
+            httpd, status = fix_httpd_cgi_leak(read_file_data(fs_bytes, read_inode(fs_bytes, sb, inum)))
+            if status == 'fixed':
+                put_file(fs_bytes, sb, '/sbin/httpd', httpd, 0o755)
+                files.append(('/sbin/httpd', None, httpd))
+            if status in ('fixed', 'already fixed'):
+                print(f"  Web server leaks (files, memory): {status}")
+            else:
+                print(f"  ⚠️  Web server leaks not fixed ({status}): the node can stop "
+                      f"answering after about 125 settings-page loads")
+
     for note in patch_rc(fs_bytes, sb, disable_lcd_daemon=not args.keep_sn110lcd):
         print(f"  patched  /etc/rc: {note}")
 
@@ -805,12 +825,15 @@ def main():
     fs_out = bytearray(zlib.decompressobj(31).decompress(chk_data[find_fs_offset(chk_data):]))
     sb_out = parse_superblock(fs_out)
     new_problems = [p for p in check_fs(fs_out, sb_out) if p not in base_problems]
-    for dest, src, _ in files:
-        with open(src, 'rb') as f:
-            want = f.read()
+    for dest, src, extra in files:
+        if src is None:                  # patched in place: extra holds the contents
+            want = extra
+        else:
+            with open(src, 'rb') as f:
+                want = f.read()
         inum = lookup(fs_out, sb_out, dest)
         if inum is None or read_file_data(fs_out, read_inode(fs_out, sb_out, inum)) != want:
-            new_problems.append(f"{dest}: contents do not match {src}")
+            new_problems.append(f"{dest}: contents do not match {src or "the patched file"}")
     if new_problems:
         print("❌ Filesystem check failed:\n   " + "\n   ".join(new_problems), file=sys.stderr)
         sys.exit(1)
