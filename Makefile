@@ -45,7 +45,7 @@ OABI_SRCS = src/oabi/crt0.S src/oabi/syscalls.S \
     src/oabi/minilib.c src/oabi/minisock.c src/oabi/minithread.c \
     src/main.c src/sacn/sacn.c src/sacn/sacn_tx.c src/artnet/artnet.c src/shownet/shownet.c \
     src/dmx/dmx_real.c src/config/config.c \
-    src/lcd/lcd.c src/lcd/lcd_hw.c src/httpdguard/httpdguard.c
+    src/lcd/lcd.c src/lcd/lcd_hw.c
 
 # For host-based testing (macOS/Linux native)
 HOST_CC = gcc
@@ -64,13 +64,13 @@ TARGET = sn110dmx
 TARGET_BFLT = $(TARGET).bflt
 
 # --- Sources ---
-SRC_DIRS = src src/sacn src/artnet src/shownet src/dmx src/config src/lcd src/httpdguard
+SRC_DIRS = src src/sacn src/artnet src/shownet src/dmx src/config src/lcd
 SRCS = $(foreach dir,$(SRC_DIRS),$(wildcard $(dir)/*.c))
 OBJS = $(SRCS:.c=.o)
 
 # Host test sources (everything except main.c)
 LIB_SRCS = src/sacn/sacn.c src/sacn/sacn_tx.c src/artnet/artnet.c src/shownet/shownet.c \
-           src/dmx/dmx_mock.c src/dmx/dmx_real.c src/config/config.c src/httpdguard/httpdguard.c
+           src/dmx/dmx_mock.c src/dmx/dmx_real.c src/config/config.c
 TEST_SRCS = tests/test_basics.c $(LIB_SRCS)
 
 # --- Device Configuration ---
