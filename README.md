@@ -56,7 +56,8 @@ Compared with Strand's own firmware, the open firmware also:
   ([Details](docs/solutions/runtime-errors/reboot-hang-sdram-burst.md))
 - 🎚️ **DMX input from fast desks.** A desk set to its fastest DMX speed
   (ETC "Maximum") sends frames back to back, and Strand's firmware then
-  receives nothing. The open firmware still gets about every other frame.
+  receives nothing. The open firmware still gets about every other frame,
+  and shows a warning on its display and web page while this happens.
   For every frame, use the desk's "Fast" setting, as ETC advises.
   ([Details](docs/solutions/runtime-errors/dmx-input-fast-desk.md))
 - 🌐 **DHCP with a static fallback.** The node asks for an address, and

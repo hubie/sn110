@@ -25,6 +25,7 @@ int    printf(const char *fmt, ...);
 int    dprintf(int fd, const char *fmt, ...);
 int    snprintf(char *buf, size_t size, const char *fmt, ...);
 int    vsnprintf(char *buf, size_t size, const char *fmt, va_list ap);
+int    rename(const char *oldpath, const char *newpath);   /* syscalls.S */
 int    sscanf(const char *str, const char *fmt, ...);
 int    remove(const char *path);
 

@@ -55,24 +55,51 @@ Primary operating mode. Shows hostname, IP/MAC carousel, and per-port status.
 
 ```
 +----------------+
-|SN110           |  <- hostname (Line 1)
-|192.168.  2.231 |  <- IP address (Line 2, alternates with MAC)
-|u001 TX  LIVE   |  <- Port 0 status (Line 3)
-|u002 RX  LIVE   |  <- Port 1 status (Line 4)
+|SN110           |  <- hostname (Line 1; the IP address if no hostname)
+|192.168.2.231   |  <- IP address (Line 2, alternates with MAC)
+|↓U1     ↑U2     |  <- direction and universe: left half port 1, right half port 2
+|LIVE    LIVE    |  <- status of each port
 +----------------+
 ```
 
-**Line 2 carousel**: Alternates between IP address and MAC address every few
+↓ means DMX output (from the network to the port), ↑ means DMX input.
+
+**Line 2 carousel**: Alternates between IP address and MAC address every 10
 seconds.
 
 **Port status values**:
 
-| State | Display | Meaning |
-|-------|---------|---------|
-| LIVE | `LIVE` | Actively receiving/transmitting data |
-| HOLD | `HOLD nn` | Source lost, holding last values (countdown in seconds) |
-| IDLE | `IDLE` | No data, no hold active |
-| OFF | `OFF` | Port disabled in configuration |
+| Display | Meaning |
+|---------|---------|
+| `LIVE` | Actively receiving/transmitting data |
+| `HLD 4:59` | Output port: source lost, holding the last values (countdown) |
+| `SRC LOST` / `SRC OK` | Output port: shown for 2 s when its source stops or comes back |
+| `IDLE` | No data, no hold active |
+| `LIVE ‼` | Input port: frames arrive too close together, so some are lost (see below) |
+| (blank) | Port off in the configuration |
+
+#### Input warning: frames too close together
+
+If a source sends DMX frames with too little idle time between them, the
+input loses some of them ([why](../solutions/runtime-errors/dmx-input-fast-desk.md)).
+While that happens, the port's status shows `LIVE ‼`, and the Line 2
+carousel gets a third item with the rate the node gets now:
+
+```
++----------------+
+|SN110           |
+|‼P2 in 19.5fps  |  <- extra carousel item, 10 s in every 30
+|↓U1     ↑U2     |
+|LIVE    LIVE ‼  |
++----------------+
+```
+
+The settings web page explains the warning at the top. The daemon checks
+once a second (`src/rxhealth/`): the port's receive interrupts far outnumber
+its receive-DMA interrupts in `/proc/interrupts` (about 440 to 1, against 1 to
+1 normally). The warning appears after 3 seconds of this, and goes away after
+30 seconds without it. On a kernel without the driver fix the input gets no
+frames at all; the carousel item then says `‼P2 in: none`.
 
 ### LINK_DOWN
 

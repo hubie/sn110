@@ -122,6 +122,11 @@ per second at 39 frames per second, against about 40 without the fix. The
 node kept DMX output at 39 frames per second and sACN correct during the
 test. At normal timing the count is one interrupt per frame, as before.
 
+**The node tells you.** While an input gets frames back to back, its status
+on the LCD shows `LIVE ‼`, the LCD carousel adds the rate it gets
+(`‼P2 in 19.5fps`), and the settings web page explains the warning (see
+[LCD module](../../firmware/lcd-module.md)).
+
 **Advice for ETC desks is unchanged: use "Fast" (33 frames per second, every
 frame).** With the fix, a desk left on "Maximum" gives a working input at
 about half its rate instead of none.
