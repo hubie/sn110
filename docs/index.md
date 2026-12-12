@@ -1,16 +1,15 @@
 # SN110 Open Firmware
 
-**Open-source DMX gateway firmware for Strand ShowNet SN110 nodes.**
+**Replacement firmware that makes a Strand ShowNet SN110 an sACN (E1.31) DMX node.**
 
-The Strand ShowNet SN110 is a professional DMX-over-Ethernet node from the early 2000s.
-Despite being marketed as "ACN Ready," Strand never shipped ACN support. This project
-provides open-source replacement firmware that adds modern protocol support, turning
-e-waste into functional equipment for theatres, churches, schools, and hobbyists.
+The Strand ShowNet SN110 is a two-port DMX-over-Ethernet node from the early 2000s.
+Strand marketed it as "ACN Ready" but never shipped ACN, and its own firmware only
+speaks ShowNet. This firmware adds sACN, so the node works with current consoles.
 
 ## What This Project Does
 
-The SN110 Open Firmware replaces the factory `lxnetdmx` daemon with `sn110dmx`, a
-modern multi-protocol DMX gateway that runs on the original hardware. It supports:
+The SN110 Open Firmware replaces the factory `lxnetdmx` daemon with `sn110dmx`,
+which runs on the original hardware. Protocols:
 
 | Protocol | Status | Description |
 |----------|--------|-------------|
@@ -77,7 +76,7 @@ This firmware fixes that, starting with sACN (E1.31) support.
 
 The firmware is functional and in active development. The sACN (E1.31) DMX gateway
 works -- packets are received and output as DMX512. The web configuration interface
-is operational. The LCD display shows real-time port status with context-aware modes.
+is operational. The LCD shows each port's direction, universe and whether data is arriving.
 Art-Net and ShowNet support are planned but not yet implemented.
 
 !!! warning "Alpha Software"

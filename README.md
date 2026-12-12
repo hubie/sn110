@@ -1,6 +1,6 @@
 # SN110 Open Firmware
 
-**Give a Strand ShowNet SN110 a second life as a modern sACN DMX node.**
+**Replacement firmware that makes a Strand ShowNet SN110 an sACN (E1.31) DMX node.**
 
 ![The SN110 processor board](docs/hardware/img/board-top.jpg)
 
@@ -11,28 +11,27 @@ not use. So working units end up in boxes, or in the bin.
 
 This project is open-source replacement firmware that runs on the original
 hardware. Install it and the SN110 becomes an **sACN (E1.31) node** that
-works with today's lighting software, with a web setup page and a live status
-display.
+works with current lighting consoles and software, with a web setup page and a
+status display.
 
 ## What you get
 
-- 🎛️ **sACN (E1.31) in and out.** Each of the two XLR ports can be a DMX
+- **sACN (E1.31) in and out.** Each of the two XLR ports can be a DMX
   output (network → fixtures) or a DMX input (desk → network), on any
   universe from 1 to 63999.
-- 🐢 **Adjustable output rate.** Each output sends at the maximum (about 39
+- **Adjustable output rate.** Each output sends at the maximum (about 39
   frames per second) or slower, down to 1 frame per second, for older
   dimmers and fixtures that need slow DMX.
-- 🌐 **A web setup page.** Set the IP address (DHCP, static, or DHCP with a
-  static fallback), the protocol, each port's universe and the display. No
-  special software is needed.
-- 📟 **A status display that tells you something.** The front LCD shows the
-  node's address, each port's direction and universe, and whether data is
-  flowing.
-- 💾 **Settings that stick.** The configuration is saved to flash and comes
+- **A web setup page.** Set the IP address (DHCP, static, or DHCP with a
+  static fallback), each port's direction, universe and output rate, and
+  the display. No special software is needed.
+- **A status display.** The front LCD shows the node's address, each port's
+  direction and universe, and whether data is flowing.
+- **Settings that stick.** The configuration is saved to flash and comes
   back after a power cut.
-- 🛟 **Safe behaviour when the network drops.** Each output holds its last
+- **Safe behaviour when the network drops.** Each output holds its last
   look for a time that you set, then goes to zero.
-- ↩️ **A way back.** You can reinstall Strand's own firmware at any time.
+- **A way back.** You can reinstall Strand's own firmware at any time.
 
 ![The web setup page](docs/img/web-config.png)
 
@@ -40,34 +39,34 @@ display.
 
 Compared with Strand's own firmware, the open firmware also:
 
-- ⚡ **Faster DMX output.** Each port sends about 39 frames per second,
+- **Faster DMX output.** Each port sends about 39 frames per second,
   near the maximum for a full 512-slot frame. Strand's firmware sends
   about 33.
-- 🧊 **No more random freezes.** Strand's kernel has a compiler bug in 49
+- **No more random freezes.** Strand's kernel has a compiler bug in 49
   functions: an interrupt at the wrong moment corrupts memory. With DMX
   output running, a node could freeze after seconds or minutes until it was
   switched off and on. The installer repairs the kernel.
   ([Details](docs/solutions/runtime-errors/kernel-stack-bug-hang.md))
-- 🔁 **Reboots that finish.** On Strand's kernel, about 2 in 5 reboots
+- **Reboots that finish.** On Strand's kernel, about 2 in 5 reboots
   (after an update, a settings change or a reboot from the web page) never
   finish, and the node waits for a power cycle. Strand's own reboot page
   tells you to power-cycle if nothing happens. With the open firmware: no
   hangs in 41 test reboots.
   ([Details](docs/solutions/runtime-errors/reboot-hang-sdram-burst.md))
-- 🎚️ **DMX input from fast desks.** A desk set to its fastest DMX speed
+- **DMX input from fast desks.** A desk set to its fastest DMX speed
   (ETC "Maximum") sends frames back to back, and Strand's firmware then
   receives nothing. The open firmware still gets about every other frame,
   and shows a warning on its display and web page while this happens.
   For every frame, use the desk's "Fast" setting, as ETC advises.
   ([Details](docs/solutions/runtime-errors/dmx-input-fast-desk.md))
-- 🕸️ **A web server that keeps running.** Strand's web server leaves two
+- **A web server that keeps running.** Strand's web server leaves two
   files open each time a settings page is loaded. After about 125 loads it
   runs out, and the whole node stops answering until it is switched off and
   on. The installer repairs the web server.
   ([Details](docs/solutions/runtime-errors/httpd-cgi-fd-leak.md))
-- 🌐 **DHCP with a static fallback.** The node asks for an address, and
+- **DHCP with a static fallback.** The node asks for an address, and
   uses the static address if no DHCP server answers.
-- 📟 **A display you can read at a glance.** Strand's LCD shows the name,
+- **A display you can read at a glance.** Strand's LCD shows the name,
   the IP address and "DMX Out" or "DMX In" for each port. The open firmware
   also shows each port's universe, whether data is live, a countdown when
   an output holds its last look, and when the network link is down.
