@@ -165,6 +165,51 @@ class Store(unittest.TestCase):
                 os.environ['SN110_HOME'] = old
 
 
+class FlashreadRetry(unittest.TestCase):
+    """The node's httpd sometimes closes a connection without an answer."""
+
+    class Resp:
+        def __init__(self, body): self.body = body
+        def read(self): return self.body
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+
+    def run_with(self, outcomes, **kw):
+        import http.client
+        from unittest import mock
+        calls = []
+
+        def fake(url, timeout):
+            calls.append(url)
+            o = outcomes[len(calls) - 1]
+            if o == 'drop':
+                raise http.client.RemoteDisconnected('Remote end closed connection without response')
+            return self.Resp(o)
+        with mock.patch.object(fdb.urllib.request, 'urlopen', fake), mock.patch.object(fdb.time, 'sleep'):
+            return fdb.flashread('10.0.0.1', 'bank=5', **kw), len(calls)
+
+    def test_retries_a_dropped_connection(self):
+        body = b'Content-Type: application/octet-stream\r\n\r\nDATA'
+        self.assertEqual(self.run_with(['drop', 'drop', body]), (b'DATA', 3))
+
+    def test_gives_up_after_the_attempts(self):
+        import http.client
+        with self.assertRaises(http.client.RemoteDisconnected):
+            self.run_with(['drop'] * 4)
+
+
+class TelnetOutput(unittest.TestCase):
+
+    def test_drops_iac_iac_pairs_from_shell_text(self):
+        from unittest import mock
+        import socket as so
+        t = fdb.Telnet.__new__(fdb.Telnet)
+        chunks = [b'rebootfix: already f\xff\xffixed\r\n> ']
+        t.s = mock.Mock()
+        t.s.recv.side_effect = lambda n: chunks.pop(0) if chunks else (_ for _ in ()).throw(so.timeout())
+        self.assertEqual(t._pump(0.3), 'rebootfix: already fixed\n> ')
+
+
 class RealImage(unittest.TestCase):
     """Uses the official image when it is present (it is not in the repo)."""
 

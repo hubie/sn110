@@ -52,6 +52,7 @@ All tests run deterministically with no network or hardware access.
 | `make docker-test` | Run the test suite under QEMU |
 | `make docker-cgi-bflt` | Build the web configuration CGI binary |
 | `make docker-flashread-bflt` | Build `flashread`, the read-only CGI the installer uses to read the base image from the node |
+| `make docker-rebootfix-bflt` | Build `rebootfix`, which the installer runs on the node so that the reboot after the flash cannot hang |
 | `./tools/make_release.sh` | Pack `dist/sn110-open-firmware-v<FW_VERSION>.tar.gz` (the release bundle) from the three built programs |
 | `make docker-shell` | Drop into the build container for debugging |
 | `make clean` | Remove all build artifacts |
