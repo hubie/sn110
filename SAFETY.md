@@ -82,7 +82,7 @@ a raw flash image — we can restore by:
 1. FTP uploading individual files back to their original paths
 2. Or, we can reconstruct a `.chk` image from our file backup — the `.chk` format
    and checksum algorithm have been reverse-engineered (see
-   `docs/solutions/reverse-engineering/strand-chk-firmware-checksum-algorithm.md`)
+   [the reverse-engineering log](https://hubie.github.io/sn110/reference/reverse-engineering-log/#chk-firmware-checksum-algorithm-2026-03-24))
 
 **What we cannot recover from our backup alone:**
 - The raw flash partition layout / boot block contents
