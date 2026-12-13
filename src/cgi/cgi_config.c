@@ -85,8 +85,8 @@ static void rate_select(int port, int rate)
     static const int choices[] = { 0, 33, 28, 24, 20, 15, 10, 5, 1 };
     int i, found = 0;
 
-    printf("<div class=\"row\"><label>Output Rate</label>"
-           "<select name=\"port%d_rate\">", port);
+    printf("<div id=\"rate%d\"><div class=\"row\"><label>Output Rate</label>"
+           "<select name=\"port%d_rate\">", port, port);
     for (i = 0; i < (int)(sizeof(choices) / sizeof(choices[0])); i++) {
         if (choices[i] == rate)
             found = 1;
@@ -100,37 +100,65 @@ static void rate_select(int port, int rate)
     if (!found)
         printf("<option value=\"%d\" selected>%d frames/s</option>", rate, rate);
     printf("</select></div>\n");
-    printf("<p class=\"note\">TX only. Use a slower rate for older dimmers "
-           "or fixtures that flicker at full speed.</p>\n");
+    printf("<p class=\"note\">Use a slower rate for older dimmers "
+           "or fixtures that flicker at full speed.</p></div>\n");
+}
+
+/* One port's settings. The fieldset says "Port 1" / "Port 2", as the XLR
+ * sockets, the LCD (P1, P2) and the input warning do; the form fields keep
+ * the config's 0-based names. */
+static void emit_port(const node_config_t *cfg, int port)
+{
+    const port_config_t *pc = &cfg->ports[port];
+
+    printf("<fieldset><legend>Port %d</legend>\n", port + 1);
+    printf("<div class=\"row\"><label>Mode</label><div class=\"radio-group\">"
+           "<label><input type=\"radio\" name=\"port%d_mode\" value=\"tx\"%s> Out</label>"
+           "<label><input type=\"radio\" name=\"port%d_mode\" value=\"rx\"%s> In</label>"
+           "<label><input type=\"radio\" name=\"port%d_mode\" value=\"off\"%s> Off</label>"
+           "</div></div>\n",
+           port, pc->mode == DMX_MODE_TX ? " checked" : "",
+           port, pc->mode == DMX_MODE_RX ? " checked" : "",
+           port, pc->mode == DMX_MODE_OFF ? " checked" : "");
+    printf("<div class=\"row\"><label>Universe</label>"
+           "<input type=\"number\" name=\"port%d_universe\" value=\"%d\" min=\"1\" max=\"63999\"></div>\n",
+           port, pc->universe);
+    rate_select(port, pc->rate);
+    printf("</fieldset>\n");
 }
 
 static void emit_css(void)
 {
+    /* Dark (the page is often read in a dark venue), neutral greys, and one
+     * accent colour, kept for the Save button and links. Amber is only for
+     * the input warning. */
     printf("<style>\n");
     printf("*{box-sizing:border-box;margin:0;padding:0}\n");
-    printf("body{font-family:-apple-system,sans-serif;background:#1a1a2e;color:#e0e0e0;padding:0}\n");
-    printf(".header{background:#16213e;padding:14px 24px;border-bottom:2px solid #0f3460;"
+    printf("body{font-family:-apple-system,sans-serif;background:#161718;color:#e4e4e4}\n");
+    printf(".header{padding:14px 24px;border-bottom:1px solid #333;"
            "display:flex;justify-content:space-between;align-items:center}\n");
-    printf(".header h1{font-size:1.3em;color:#e94560;font-weight:600}\n");
-    printf(".mac{font-family:'Courier New',monospace;color:#8a8a9a;font-size:0.95em}\n");
+    printf(".header h1{font-size:1.3em;font-weight:600}\n");
+    printf(".mac{font-family:monospace;color:#9a9a9a;font-size:0.95em}\n");
     printf("form{max-width:560px;margin:20px auto;padding:0 16px}\n");
-    printf("fieldset{border:1px solid #2a2a4a;border-radius:6px;padding:14px 16px;margin-bottom:16px;background:#16213e}\n");
-    printf("legend{color:#e94560;font-weight:600;padding:0 8px;font-size:0.95em}\n");
+    printf("fieldset{border:1px solid #333;border-radius:4px;padding:14px 16px;margin-bottom:16px;background:#1d1e20}\n");
+    printf("legend{font-weight:600;padding:0 8px}\n");
     printf(".row{display:flex;align-items:center;margin:8px 0}\n");
-    printf(".row label{width:130px;text-align:right;padding-right:12px;font-size:0.9em;color:#b0b0c0;flex-shrink:0}\n");
+    printf(".row label{width:130px;text-align:right;padding-right:12px;font-size:0.9em;color:#b4b4b4;flex-shrink:0}\n");
     printf(".row input[type=text],.row input[type=number],.row select"
-           "{flex:1;padding:6px 8px;border:1px solid #2a2a4a;border-radius:4px;"
-           "background:#0f0f23;color:#e0e0e0;font-size:0.9em}\n");
+           "{flex:1;padding:6px 8px;border:1px solid #444;border-radius:4px;"
+           "background:#0e0e0f;color:#e4e4e4;font-size:0.9em}\n");
     printf(".radio-group{display:flex;gap:16px;flex:1}\n");
     printf(".radio-group label{width:auto;text-align:left;padding-right:0;cursor:pointer}\n");
-    printf(".note{font-size:0.8em;color:#7a7a8a;margin:4px 0 4px 142px}\n");
+    printf(".note{font-size:0.8em;color:#8c8c8c;margin:4px 0 4px 142px}\n");
+    printf(".text{padding:4px 0;font-size:0.9em;color:#b4b4b4}\n");
+    printf("pre{padding:8px;margin:4px 0 8px;background:#0e0e0f;overflow-x:auto}\n");
     printf("input[type=submit]{display:block;width:100%%;padding:10px;margin:8px auto 24px;"
-           "background:#e94560;color:#fff;border:none;border-radius:6px;"
+           "background:#2f6fd0;color:#fff;border:none;border-radius:4px;"
            "font-size:1em;font-weight:600;cursor:pointer}\n");
-    printf("input[type=submit]:hover{background:#c73650}\n");
-    printf("a{color:#e94560}\n");
-    printf("input[readonly]{opacity:0.45;border-color:#1a1a2e !important;cursor:default}\n");
-    printf(".warn{max-width:528px;margin:12px auto 0;padding:10px 16px;border:1px solid #e9a045;border-radius:6px;background:#3a2a10;color:#f3d9a4;font-size:0.9em;line-height:1.4}\n");
+    printf("input[type=submit]:hover{background:#285fb3}\n");
+    printf("a{color:#7fb0ff}\n");
+    printf("input[readonly]{opacity:0.45;cursor:default}\n");
+    printf(".warn{max-width:528px;margin:12px auto 0;padding:10px 16px;border:1px solid #e9a045;border-radius:4px;background:#3a2a10;color:#f3d9a4;font-size:0.9em;line-height:1.4}\n");
     printf("</style>\n");
 }
 
@@ -248,83 +276,23 @@ static void emit_html_form(const node_config_t *cfg)
 
     printf("</fieldset>\n");
 
-    /* Protocol fieldset */
+    /* Protocol fieldset. Only sACN works in this firmware, so it is not a
+     * choice here; the hidden field keeps a save from selecting anything else. */
     printf("<fieldset><legend>Protocol</legend>\n");
-
-    printf("<div class=\"row\"><label>Protocol</label><div class=\"radio-group\">"
-           "<label><input type=\"radio\" name=\"protocol\" value=\"sacn\"%s> sACN</label>"
-           "<label><input type=\"radio\" name=\"protocol\" value=\"artnet\"%s> Art-Net</label>"
-           "<label><input type=\"radio\" name=\"protocol\" value=\"shownet\"%s> ShowNet</label>"
-           "</div></div>\n",
-           cfg->active_protocol == PROTO_SACN ? " checked" : "",
-           cfg->active_protocol == PROTO_ARTNET ? " checked" : "",
-           cfg->active_protocol == PROTO_SHOWNET ? " checked" : "");
+    printf("<div class=\"row\"><label>Protocol</label>"
+           "<span style=\"flex:1\">sACN (E1.31)</span>"
+           "<input type=\"hidden\" name=\"protocol\" value=\"sacn\"></div>\n");
 
     printf("<div class=\"row\"><label>DMX Hold (s)</label>"
            "<input type=\"number\" name=\"dmx_hold_time\" value=\"%d\" min=\"0\" max=\"300\"></div>\n",
            cfg->dmx_hold_time);
+    printf("<p class=\"note\">When the network data stops, outputs keep the last "
+           "look this long, then go to zero.</p>\n");
 
     printf("</fieldset>\n");
 
-    /* Port 0 fieldset */
-    printf("<fieldset><legend>Port 0</legend>\n");
-
-    printf("<div class=\"row\"><label>Mode</label><div class=\"radio-group\">"
-           "<label><input type=\"radio\" name=\"port0_mode\" value=\"tx\"%s> TX</label>"
-           "<label><input type=\"radio\" name=\"port0_mode\" value=\"rx\"%s> RX</label>"
-           "<label><input type=\"radio\" name=\"port0_mode\" value=\"off\"%s> Off</label>"
-           "</div></div>\n",
-           cfg->ports[0].mode == DMX_MODE_TX ? " checked" : "",
-           cfg->ports[0].mode == DMX_MODE_RX ? " checked" : "",
-           cfg->ports[0].mode == DMX_MODE_OFF ? " checked" : "");
-
-    printf("<div class=\"row\"><label>Universe</label>"
-           "<input type=\"number\" name=\"port0_universe\" value=\"%d\" min=\"1\" max=\"63999\"></div>\n",
-           cfg->ports[0].universe);
-
-    printf("<div class=\"row\"><label>Label</label>"
-           "<input type=\"text\" name=\"port0_label\" value=\"");
-    html_escape(cfg->ports[0].label);
-    printf("\" maxlength=\"8\"></div>\n");
-
-    rate_select(0, cfg->ports[0].rate);
-
-    printf("<div class=\"row\"><label>Slot Monitor</label>"
-           "<input type=\"number\" name=\"slot_monitor_0\" value=\"%d\" min=\"0\" max=\"512\"></div>\n",
-           cfg->dmx_slot_monitor[0]);
-    printf("<p class=\"note\">DMX slot to monitor (0 = disabled, 1-512)</p>\n");
-
-    printf("</fieldset>\n");
-
-    /* Port 1 fieldset */
-    printf("<fieldset><legend>Port 1</legend>\n");
-
-    printf("<div class=\"row\"><label>Mode</label><div class=\"radio-group\">"
-           "<label><input type=\"radio\" name=\"port1_mode\" value=\"tx\"%s> TX</label>"
-           "<label><input type=\"radio\" name=\"port1_mode\" value=\"rx\"%s> RX</label>"
-           "<label><input type=\"radio\" name=\"port1_mode\" value=\"off\"%s> Off</label>"
-           "</div></div>\n",
-           cfg->ports[1].mode == DMX_MODE_TX ? " checked" : "",
-           cfg->ports[1].mode == DMX_MODE_RX ? " checked" : "",
-           cfg->ports[1].mode == DMX_MODE_OFF ? " checked" : "");
-
-    printf("<div class=\"row\"><label>Universe</label>"
-           "<input type=\"number\" name=\"port1_universe\" value=\"%d\" min=\"1\" max=\"63999\"></div>\n",
-           cfg->ports[1].universe);
-
-    printf("<div class=\"row\"><label>Label</label>"
-           "<input type=\"text\" name=\"port1_label\" value=\"");
-    html_escape(cfg->ports[1].label);
-    printf("\" maxlength=\"8\"></div>\n");
-
-    rate_select(1, cfg->ports[1].rate);
-
-    printf("<div class=\"row\"><label>Slot Monitor</label>"
-           "<input type=\"number\" name=\"slot_monitor_1\" value=\"%d\" min=\"0\" max=\"512\"></div>\n",
-           cfg->dmx_slot_monitor[1]);
-    printf("<p class=\"note\">DMX slot to monitor (0 = disabled, 1-512)</p>\n");
-
-    printf("</fieldset>\n");
+    emit_port(cfg, 0);
+    emit_port(cfg, 1);
 
     /* LCD fieldset */
     printf("<fieldset><legend>LCD</legend>\n");
@@ -367,6 +335,12 @@ static void emit_html_form(const node_config_t *cfg)
     printf("}\n");
     printf("for(var i=0;i<radios.length;i++){radios[i].onchange=u}\n");
     printf("u();\n");
+    printf("[0,1].forEach(function(p){\n");
+    printf("var r=document.getElementsByName('port'+p+'_mode'),box=document.getElementById('rate'+p);\n");
+    printf("function v(){for(var i=0;i<r.length;i++){if(r[i].checked)box.style.display=r[i].value==='tx'?'':'none'}}\n");
+    printf("for(var i=0;i<r.length;i++){r[i].onchange=v}\n");
+    printf("v();\n");
+    printf("});\n");
     printf("})();\n");
     printf("</script>\n");
 
@@ -429,25 +403,14 @@ static void emit_fw_page(const node_config_t *cfg)
     printf("</span></div>\n");
     printf("</fieldset>\n");
 
-    printf("<fieldset><legend>Installing or updating</legend>\n");
-    printf("<p style=\"padding:4px 0;font-size:0.9em;color:#b0b0c0\">"
-           "Firmware is installed from a computer on the same network, "
-           "using the tools in the sn110 project:</p>\n");
-    printf("<pre style=\"padding:8px;background:#11111a;overflow-x:auto\">"
-           "make docker-bflt docker-cgi-bflt\n"
-           "./tools/install.sh %s</pre>\n", ip);
-    printf("<ul style=\"padding:0 0 8px 20px;font-size:0.9em;color:#b0b0c0\">\n");
-    printf("<li>The installer first checks that the new image's kernel is "
-           "not older than this node's (shown above). An older kernel "
-           "would stop the node from booting.</li>\n");
-    printf("<li>It then uploads the image and the node writes it to flash and "
-           "reboots by itself, in about two minutes.</li>\n");
-    printf("<li><strong>Do not power off the node while it installs.</strong></li>\n");
-    printf("</ul>\n");
-    printf("<p style=\"padding:4px 0;font-size:0.9em;color:#b0b0c0\">"
-           "To go back to the original Strand firmware:</p>\n");
-    printf("<pre style=\"padding:8px;background:#11111a;overflow-x:auto\">"
-           "./tools/restore.sh %s</pre>\n", ip);
+    printf("<fieldset><legend>Updating</legend>\n");
+    printf("<p class=\"text\">Download the latest release, unpack it, and run "
+           "this in its folder:</p>\n");
+    printf("<pre>./tools/install.sh %s</pre>\n", ip);
+    printf("<p class=\"text\"><strong>Do not power off the node while it "
+           "installs.</strong> It restarts by itself when it is done.</p>\n");
+    printf("<p class=\"text\">To go back to Strand&rsquo;s firmware:</p>\n");
+    printf("<pre>./tools/restore.sh %s</pre>\n", ip);
     printf("</fieldset>\n");
 
     printf("<p style=\"text-align:center;padding:8px 0 24px\">"
