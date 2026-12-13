@@ -206,6 +206,6 @@ To pull both firmware banks out of a full 4 MB dump as checked `.chk` files
 (for example, to get the right install base for a board):
 
 ```bash
-python3 tools/extract_chk.py dump/sn110_flash_2026-12-06_jtag.bin
+python3 tools/extract_chk.py <full-flash-dump>.bin
 python3 tools/make_chk.py --info --base dump/official-firmware/sn110-2_10_5-blk3.chk
 ```

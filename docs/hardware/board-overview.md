@@ -18,16 +18,16 @@ a specialized ARM-based network processor from the early 2000s.
 
 ## Board Details
 
-!!! note "Two units"
-    These pages draw on two SN110s with slightly different boards. Unit A is
-    the development unit; it has `BHK-C-V-0 0439` silk-screened next to the
-    Strand Lighting logo. Unit B is kept on its factory firmware. The
-    component-side photos (`board-top.jpg`, and the annotated one in
-    [JTAG & Test Points](test-points.md)) show unit B; the
-    [back of the board](#back-of-the-board) photo shows unit A.
+!!! note "Two boards"
+    These pages draw on two SN110s whose boards differ slightly. Board 1 has
+    `BHK-C-V-0 0439` silk-screened next to the Strand Lighting logo. Board 2
+    has a "V2.6.11" sticker on its flash chip. The component-side photos
+    (`board-top.jpg`, and the annotated one in
+    [JTAG & Test Points](test-points.md)) show board 2; the
+    [back of the board](#back-of-the-board) photo shows board 1.
 
 
-| Item | Unit A (development) | Unit B (factory firmware) |
+| Item | Board 1 | Board 2 |
 |------|------|------|
 | **Manufacturer** | Strand Lighting | Strand Lighting |
 | **Part number** | 220-604-0 | Not recorded yet |
@@ -38,7 +38,7 @@ a specialized ARM-based network processor from the early 2000s.
 | **MAC prefix** | 00:E0:01 (Strand Lighting OUI) | 00:E0:01 |
 
 The sticker on the flash chip is not a board revision, and it is not a
-reliable guide to the firmware either: unit B's says V2.6.11, but it runs
+reliable guide to the firmware either: board 2's says V2.6.11, but it ran
 v2.10.7. Read `/proc/version` or make a dump to find out.
 
 ## Memory

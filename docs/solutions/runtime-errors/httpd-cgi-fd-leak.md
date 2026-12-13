@@ -24,8 +24,8 @@ root_cause: "To run a CGI, Strand's /sbin/httpd saves its stdin and stdout with 
 
 - The node stops answering on the network, ping included. The LCD keeps its
   last text. Only a power cycle brings it back.
-- In the overnight soak (DMX loopback at 40 frames/s, settings page and
-  `/proc` read once a minute) the node hung at 02:47, 04:56 and 07:05:
+- In an overnight soak (port 1's DMX output cabled to port 2's input at 40
+  frames/s, settings page and `/proc` read once a minute) the node hung at 02:47, 04:56 and 07:05:
   each time about 2 hours after the checks started.
 
 ## What it is not
@@ -126,7 +126,7 @@ only prints a message and returns an error.
 
 ## Testing
 
-On unit A with DMX loopback traffic:
+With port 1's DMX output cabled to port 2's input:
 
 - Settings saves work, and the saved settings are unchanged.
 - With the file fix only: after 300 settings-page loads, httpd still had

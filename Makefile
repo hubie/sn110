@@ -74,6 +74,7 @@ LIB_SRCS = src/sacn/sacn.c src/sacn/sacn_tx.c src/artnet/artnet.c src/shownet/sh
 TEST_SRCS = tests/test_basics.c $(LIB_SRCS)
 
 # --- Device Configuration ---
+# The Strand factory default address
 IP ?= 192.168.0.71
 FTP_USER ?= anonymous
 FTP_PASS ?= anonymous

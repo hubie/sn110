@@ -43,7 +43,7 @@ DHCP+Static, and no IP assigned yet).
 ```
 +----------------+
 |SN110      DHCP.|  <- dots animate
-|00E001:00ECFD   |  <- MAC address
+|00E001:123456   |  <- MAC address
 |                |
 |                |
 +----------------+
@@ -56,7 +56,7 @@ Primary operating mode. Shows hostname, IP/MAC carousel, and per-port status.
 ```
 +----------------+
 |SN110           |  <- hostname (Line 1; the IP address if no hostname)
-|192.168.2.231   |  <- IP address (Line 2, alternates with MAC)
+|192.168.1.50    |  <- IP address (Line 2, alternates with MAC)
 |↓U1     ↑U2     |  <- direction and universe: left half port 1, right half port 2
 |LIVE    LIVE    |  <- status of each port
 +----------------+

@@ -71,7 +71,7 @@ struct dmx_config {         /* 16 bytes total */
 In TX mode, `rate` is the **frame period in milliseconds**: the driver sends
 the whole frame buffer again every `rate` ms, whether or not new data was
 written, and never faster than every 25 ms. Measured on both ports with 512
-slots (unit A, 2026-12-09, Strand v2.10.7 and v2.10.5 kernels):
+slots (2026-12-09, Strand v2.10.7 and v2.10.5 kernels):
 
 | `rate` | Frames per second | Note |
 |---|---|---|

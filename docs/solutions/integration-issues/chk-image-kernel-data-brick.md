@@ -47,7 +47,7 @@ seemed to show that debug reads were broken on this chip. Neither was true.
    register value. A short ribbon soldered straight to the JTAG pads fixed
    it: reads were exact at 50 kHz–1 MHz.
 2. **USB drops.** Plugging or unplugging the PoE knocked the J-Link off USB
-   while the laptop was grounded through its charger or external monitors.
+   while the computer was grounded through its charger or external monitors.
 3. **Flash dump.** A full 4 MB dump, read twice with identical results,
    showed both banks with **valid** checksums: blk3 = factory v2.10.5, and
    blk5 = byte-identical to `build/sn110-custom.chk` (built on v2.6.11).

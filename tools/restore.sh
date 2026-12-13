@@ -6,7 +6,7 @@
 #
 # Usage: ./tools/restore.sh [ip_address]
 #        YES=1 ./tools/restore.sh <ip>   do not ask before flashing
-#        Default IP: 192.168.0.71
+#        Default IP: 192.168.0.71 (the Strand factory default)
 #
 # Writes the MAIN bank only; the BACKUP bank is never written. Safe to run
 # again: if the main bank already holds Strand firmware, nothing changes.

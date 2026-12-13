@@ -9,6 +9,7 @@ The SN110 uses the NS7520's built-in Ethernet MAC for 10/100 Mbps networking.
 | **Interface** | `eth0` |
 | **Speed** | 10/100 Mbps auto-negotiation |
 | **MAC prefix** | 00:E0:01 (Strand Lighting OUI) |
+| **Factory default IP address** | 192.168.0.71 |
 | **Default netmask** | 255.255.255.0 |
 | **IP assignment** | BOOTP, DHCP, or static (via `220node.cfg`) |
 

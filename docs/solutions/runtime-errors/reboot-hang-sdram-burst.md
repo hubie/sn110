@@ -74,7 +74,7 @@ moment of the reset is high.
 
 ## How it was found
 
-1. **Repeated reboots.** Unit A rebooted itself in a loop with
+1. **Repeated reboots.** A test node rebooted itself in a loop with
    `nodecfg reboot now`. To recover from a hang, a smart outlet power-cycled
    the PoE switch. With an unfixed kernel, 2 of 5 reboots hung, with no
    flash write before them.
@@ -130,7 +130,7 @@ the loop runs for a long time and the node does not reset. The original
 
 ## Verification
 
-On unit A, built on v2.10.5 with the fix, 2026-12-10. Each reboot was
+Built on v2.10.5 with the fix, 2026-12-10. Each reboot was
 confirmed by the node's uptime going back to zero:
 
 - 14 plain `nodecfg reboot now` reboots: none hung.
@@ -154,6 +154,5 @@ probability of about 1 in 10^9.
   the new image is already written.
 - Strand's `reboot.cgi` says "Power cycle if not rebooted after 30
   seconds". Strand probably saw this fault too.
-- To power-cycle a test node without a person there, a Matter outlet on the
-  PoE switch can be switched from a macOS Shortcut
-  (`shortcuts run "<name>"`).
+- To power-cycle a test node without a person there, put its PoE switch or
+  injector on a smart outlet that a script can switch.

@@ -9,7 +9,7 @@ Uses FTP (active mode) to stage files in /tmp/, then telnet to
 copy them to their final locations with the shell `cp` command.
 
 Usage: python3 tools/deploy_web.py [ip_address]
-       Default IP: 192.168.0.71
+       Default IP: 192.168.0.71 (the Strand factory default)
 
 Prerequisites:
   - make docker-cgi-bflt   (builds build/cgi_config.bflt)

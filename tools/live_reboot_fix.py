@@ -4,7 +4,7 @@
 The new firmware's kernel is repaired when the image is built (kernel_fix.py,
 fix_reset). But the reboot at the end of the flash is done by the kernel that
 runs now. When that is Strand's own kernel (the first install), the reboot
-can hang until the node is switched off and on: on unit A, 2 of 2 first
+can hang until the node is switched off and on: in testing, 2 of 2 first
 installs did (2026-12-10).
 
 This uploads build/rebootfix.bflt (src/rebootfix/rebootfix.c) to the node's

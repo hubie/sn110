@@ -84,7 +84,7 @@ That is why the bug stayed hidden:
 
 ## Verification
 
-On unit A, 2026-12-10, hold time 90 s, sACN to port 0 for 5 s, then stopped:
+On 2026-12-10, hold time 90 s, sACN to port 0 for 5 s, then stopped:
 
 | Daemon | Result |
 |---|---|

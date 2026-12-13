@@ -9,7 +9,7 @@
 #        YES=1 ./tools/install.sh <ip>       do not ask before flashing
 #        ALLOW_UNTESTED_BASE=1 ...           allow a Strand version that the
 #                                            firmware has not been tested on
-#        Default IP: 192.168.0.71
+#        Default IP: 192.168.0.71 (the Strand factory default)
 #
 # Safe to run again: if the node already runs exactly this image, the
 # script says so and changes nothing.
@@ -121,9 +121,9 @@ if ! ping -c 1 -W 3 "$IP" > /dev/null 2>&1; then
     echo "❌ Cannot reach $IP"
     echo ""
     echo "   If you're on a different subnet, add a route:"
-    echo "     sudo ip addr add 192.168.0.100/24 dev en7"
+    echo "     sudo ip addr add 192.168.0.100/24 dev <interface>"
     echo "   or (macOS):"
-    echo "     sudo ifconfig en7 alias 192.168.0.100 255.255.255.0"
+    echo "     sudo ifconfig <interface> alias 192.168.0.100 255.255.255.0"
     exit 1
 fi
 echo "  ✅ Device reachable"
