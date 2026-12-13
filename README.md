@@ -37,7 +37,7 @@ status display.
 
 ## Better than the original
 
-Compared with Strand's own firmware, the open firmware also:
+Compared with Strand's own firmware:
 
 - **sACN (E1.31).** Strand's firmware only speaks ShowNet, which current
   consoles do not use. The open firmware sends and receives sACN, so the

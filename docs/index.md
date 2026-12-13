@@ -26,6 +26,7 @@ Compared with Strand's own firmware:
 
 | | Strand firmware | Open firmware |
 |---|---|---|
+| **Protocol** | ShowNet only, which current consoles do not use | sACN (E1.31), in and out |
 | **Display** | name, IP address, "DMX Out" / "DMX In" per port | also each port's universe, live data, hold countdown, link down |
 | **DMX output rate** | about 33 frames/s | about 39 frames/s, near the maximum for 512 slots |
 | **Stability** | can [freeze](solutions/runtime-errors/kernel-stack-bug-hang.md), [hang when it reboots](solutions/runtime-errors/reboot-hang-sdram-burst.md), or [stop answering after repeated settings-page loads](solutions/runtime-errors/httpd-cgi-fd-leak.md) | numerous stability fixes, made by the installer |
