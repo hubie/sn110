@@ -27,8 +27,9 @@ Steps:
      filesystem, downloads both banks over HTTP, and removes flashread again
      (always, also after an error).
   3. Saves every clean Strand image it finds in a local store, one folder per
-     node (~/.sn110/bases/<mac>/, or $SN110_HOME/bases/<mac>/). Files are
-     named by their content and never overwritten.
+     node: dump/bases/<mac>/ in the project folder, or $SN110_HOME/bases/<mac>/.
+     Files are named by their content and never overwritten. Copies saved by
+     earlier versions in ~/.sn110/bases/<mac>/ are copied in first.
   4. Chooses the base:
        a. The main bank, if it holds Strand firmware: that is what the node
           runs now.
@@ -52,6 +53,7 @@ import hashlib
 import os
 import re
 import shlex
+import shutil
 import socket
 import sys
 import time
@@ -281,9 +283,43 @@ def is_strand(info):
 
 # ── Local store of Strand images, one folder per node ───────────────────────
 
+# The store lives in the project folder (dump/bases/<mac>/), next to the tools,
+# unless SN110_HOME names another place. Earlier versions used ~/.sn110; copies
+# found there are copied in (never moved or deleted), so no saved original is
+# lost.
+PROJECT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+LEGACY_HOME = os.path.join(os.path.expanduser('~'), '.sn110')
+
+
 def store_dir(mac):
-    home = os.environ.get('SN110_HOME') or os.path.join(os.path.expanduser('~'), '.sn110')
+    home = os.environ.get('SN110_HOME') or os.path.join(PROJECT_DIR, 'dump')
     return os.path.join(home, 'bases', mac.replace(':', ''))
+
+
+def adopt_legacy_copies(folder, mac, legacy_home=LEGACY_HOME):
+    """Copy this node's saved images (and original.txt) from the old ~/.sn110
+    store into folder. Files already in folder are kept. Returns the names copied."""
+    old = os.path.join(legacy_home, 'bases', mac.replace(':', ''))
+    if not os.path.isdir(old) or os.path.abspath(old) == os.path.abspath(folder):
+        return []
+    copied = []
+    for name in sorted(os.listdir(old)):
+        if not (name.endswith('.chk') or name == ORIGINAL_NOTE):
+            continue
+        dst = os.path.join(folder, name)
+        if os.path.exists(dst):
+            continue
+        os.makedirs(folder, exist_ok=True)
+        shutil.copyfile(os.path.join(old, name), dst + '.part')
+        os.replace(dst + '.part', dst)
+        copied.append(name)
+    return copied
+
+
+def show_path(path):
+    """A path relative to the current folder when it is inside it (shorter to read)."""
+    rel = os.path.relpath(path)
+    return path if rel.startswith('..') else rel
 
 
 def save_copy(folder, info):
@@ -471,12 +507,17 @@ def main():
     print(f"  Backup bank: {describe(backup_info)}")
 
     folder = store_dir(mac)
+    copied = adopt_legacy_copies(folder, mac)
+    if copied:
+        print(f"  Copied {len(copied)} saved file(s) for this node from "
+              f"{os.path.join(LEGACY_HOME, 'bases', mac.replace(':', ''))} "
+              f"to {show_path(folder)} (the old folder is left as it is)")
     for info in (main_info, backup_info):
         if is_strand(info):
             path, created = save_copy(folder, info)
             info['saved_as'] = path
             if created:
-                print(f"  Saved a copy of the {info['label']}'s Strand firmware: {path}")
+                print(f"  Saved a copy of the {info['label']}'s Strand firmware: {show_path(path)}")
     if is_strand(main_info) and record_original(folder, main_info):
         print(f"  Recorded it as this node's original firmware (for restore.sh)")
     original = load_original(folder)
@@ -495,9 +536,13 @@ def main():
         f.write(chosen['image'])
     source = chosen['label']
     if chosen.get('saved_as'):
-        source += f" (copy saved in {chosen['saved_as']})"
+        source += f" (copy saved in {show_path(chosen['saved_as'])})"
     print(f"✅ Base: Strand v{chosen['version'] or '?'} from the {source}")
     print(f"   Why: {reason}")
+    if os.path.isdir(folder):
+        print(f"   Saved copies of this node's Strand firmware are in {show_path(folder)}/")
+        print("   Keep them. When you upgrade to a new release folder, copy the dump"
+              " folder into it.")
 
     if a.status:
         write_status(a.status, {

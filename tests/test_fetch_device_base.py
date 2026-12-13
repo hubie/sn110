@@ -164,6 +164,44 @@ class Store(unittest.TestCase):
             else:
                 os.environ['SN110_HOME'] = old
 
+    def test_store_dir_defaults_to_the_project_folder(self):
+        old = os.environ.pop('SN110_HOME', None)
+        try:
+            project = os.path.dirname(os.path.dirname(os.path.abspath(fdb.__file__)))
+            self.assertEqual(fdb.store_dir('00:e0:01:00:ec:fd'),
+                             os.path.join(project, 'dump', 'bases', '00e00100ecfd'))
+        finally:
+            if old is not None:
+                os.environ['SN110_HOME'] = old
+
+    def test_copies_from_the_old_home_store_are_adopted(self):
+        mac = '00:e0:01:00:ec:fd'
+        with tempfile.TemporaryDirectory() as legacy, tempfile.TemporaryDirectory() as new:
+            old = os.path.join(legacy, 'bases', '00e00100ecfd')
+            os.makedirs(old)
+            for name, body in (('strand-v2.10.7-aaa.chk', b'A'), ('strand-v2.10.5-bbb.chk', b'B'),
+                               (fdb.ORIGINAL_NOTE, b'strand-v2.10.7-aaa.chk\n'), ('notes.txt', b'x')):
+                with open(os.path.join(old, name), 'wb') as f:
+                    f.write(body)
+            folder = os.path.join(new, 'bases', '00e00100ecfd')
+            os.makedirs(folder)
+            with open(os.path.join(folder, 'strand-v2.10.5-bbb.chk'), 'wb') as f:
+                f.write(b'kept')
+
+            copied = fdb.adopt_legacy_copies(folder, mac, legacy_home=legacy)
+
+            self.assertEqual(copied, [fdb.ORIGINAL_NOTE, 'strand-v2.10.7-aaa.chk'])
+            with open(os.path.join(folder, 'strand-v2.10.5-bbb.chk'), 'rb') as f:
+                self.assertEqual(f.read(), b'kept')            # never overwritten
+            self.assertFalse(os.path.exists(os.path.join(folder, 'notes.txt')))
+            self.assertEqual(sorted(os.listdir(old)), sorted([   # old store left as it is
+                'strand-v2.10.7-aaa.chk', 'strand-v2.10.5-bbb.chk', fdb.ORIGINAL_NOTE, 'notes.txt']))
+            self.assertEqual(fdb.adopt_legacy_copies(folder, mac, legacy_home=legacy), [])
+
+    def test_no_old_home_store(self):
+        with tempfile.TemporaryDirectory() as legacy, tempfile.TemporaryDirectory() as new:
+            self.assertEqual(fdb.adopt_legacy_copies(new, '00:e0:01:00:ec:fd', legacy_home=legacy), [])
+
 
 class FlashreadRetry(unittest.TestCase):
     """The node's httpd sometimes closes a connection without an answer."""

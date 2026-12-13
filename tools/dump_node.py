@@ -23,7 +23,8 @@ Steps:
   3. Reads the whole flash twice and stops if the two reads differ.
   4. Writes flash.bin, the two firmware banks, the settings sector and
      SHA256SUMS, and describes each firmware bank. Clean Strand images are
-     also saved to ~/.sn110/bases/<mac>/ for later installs.
+     also saved to dump/bases/<mac>/ (or $SN110_HOME/bases/<mac>/) for later
+     installs.
 
 Output goes to dump/units/<mac>-<date>/ by default. dump/ is not tracked by
 git: the images contain Strand's software.
@@ -149,8 +150,9 @@ def main():
             line += f" — kernel {info['kdate']:%Y-%m-%d}" if info['kdate'] else ''
             line += f", sha256 {sha(info['image'])[:12]}"
         if fdb.is_strand(info):
+            fdb.adopt_legacy_copies(fdb.store_dir(mac), mac)
             path, created = fdb.save_copy(fdb.store_dir(mac), info)
-            line += f"\n    {'saved' if created else 'already saved'}: {path}"
+            line += f"\n    {'saved' if created else 'already saved'}: {fdb.show_path(path)}"
         print(line)
         summary.append(line)
     with open(os.path.join(out, 'SUMMARY.txt'), 'w') as f:
