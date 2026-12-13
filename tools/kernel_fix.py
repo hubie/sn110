@@ -235,3 +235,70 @@ def _find_all(data, needle):
     while i >= 0:
         yield i
         i = data.find(needle, i + 1)
+
+
+# ---------------------------------------------------------------------------
+# DMX input from a desk that sends frames back to back (ETC "Maximum").
+#
+# Strand's v2.10.5 DMX driver receives each frame by DMA. When a break
+# arrives, it starts the DMA into an 8191-byte buffer (DMA count 0x1FFF). The
+# serial port's receive character gap timer closes the buffer when the line
+# has been idle for about 1.7 ms (measured; the NS7520 manual's formula gives
+# 0.33 ms); the driver then checks the frame and delivers it. A desk that
+# sends frames back to back leaves less time than that after the last slot,
+# so the buffer stays open: frame after frame goes into it
+# until it is full. The driver drops each of those 8191-byte "frames" (wrong
+# length), and the input delivers nothing. ETC's own advice is to set their
+# desks to a slower DMX speed for these nodes. Measured with an ETC Element
+# on 2026-12-09: "Slow" and "Fast" work, "Maximum" gives no input, on Strand's
+# firmware and ours alike.
+#
+# The fix sets the DMA count to 513 (start code + 512 slots), so one buffer
+# can never hold more than one frame. The DMA moves 4-byte words, so the last
+# of the 513 bytes waits in the serial FIFO until the gap timer closes the
+# buffer, or until more bytes arrive. With an idle gap (every other desk
+# setting) nothing changes. With frames back to back, the next frame's first
+# bytes complete the buffer; that frame is lost, but the one after it is
+# received. So the input gets every other frame (about 20 of about 40 per
+# second), all of them complete, instead of none.
+#
+# The new instruction does not need any new code: `ip` holds 0x254 here (set
+# by the first instruction of the pattern and not changed before the patched
+# one), and 0x254 - 0x53 = 513.
+#
+# Getting every frame would need the buffer closed at the break, with the
+# last byte flushed from the FIFO. The NS7520 has no way to do that without
+# the gap timers: see docs/solutions/runtime-errors/dmx-input-fast-desk.md.
+# ---------------------------------------------------------------------------
+
+DMX_RX_REARM = (0xE3A0CF95,     # mov ip, #0x254
+                0xE5963248,     # ldr r3, [r6, #0x248]
+                0xE2861FAD,     # add r1, r6, #0x2B4
+                0xE5834000,     # str r4, [r3]
+                0xE381120E,     # orr r1, r1, #0xE0000000
+                0xE596524C,     # ldr r5, [r6, #0x24C]
+                0xE28C3002,     # add r3, ip, #2
+                0xE3E00A0E)     # mvn r0, #0xE000      (DMA count 0x1FFF)
+DMX_RX_COUNT_513 = 0xE24C0053   # sub r0, ip, #0x53    (DMA count 513)
+
+
+def fix_dmx_rx(image, kernel_end=None):
+    """Return (image, status) with the DMX driver's receive DMA count set to 513.
+
+    image is a whole .chk image (or the kernel part of one). status is
+    'fixed', 'already fixed' or 'not found' (no single copy of the driver code
+    above: a different driver, such as v2.10.7 or v2.6.11, is left alone).
+    """
+    end = kernel_end or len(image)
+    old = _words(DMX_RX_REARM)
+    new = _words(DMX_RX_REARM[:-1] + (DMX_RX_COUNT_513,))
+    hits = [i for i in _find_all(image[:end], old) if i % 4 == 0]
+    if not hits:
+        done = [i for i in _find_all(image[:end], new) if i % 4 == 0]
+        return image, 'already fixed' if len(done) == 1 else 'not found'
+    if len(hits) != 1:
+        return image, 'not found'
+    at = hits[0] + len(old) - 4
+    out = bytearray(image)
+    out[at:at + 4] = struct.pack('<I', DMX_RX_COUNT_513)
+    return bytes(out), 'fixed'

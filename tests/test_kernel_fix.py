@@ -118,6 +118,48 @@ class ResetFix(unittest.TestCase):
         self.assertEqual(kf.fix_reset(img), (img, 'not found'))
 
 
+def dmx_image(rearm=kf.DMX_RX_REARM, copies=1):
+    """A fake kernel: the DMX driver's re-arm code at 0x6AD74 (as in v2.10.5)."""
+    img = bytearray(0x8000)
+    for k in range(copies):
+        at = 0x6D74 + 0x100 * k
+        img[at:at + 4 * len(rearm)] = code(rearm)
+    return bytes(img)
+
+
+class DmxRxFix(unittest.TestCase):
+
+    def test_sets_dma_count_513(self):
+        fixed, status = kf.fix_dmx_rx(dmx_image())
+        self.assertEqual(status, 'fixed')
+        self.assertEqual(fixed[0x6D90:0x6D94], code([kf.DMX_RX_COUNT_513]))
+        self.assertEqual(fixed[:0x6D90] + fixed[0x6D94:], dmx_image()[:0x6D90] + dmx_image()[0x6D94:])
+
+    def test_new_instruction_gives_513(self):
+        # sub r0, ip, #imm8 with ip = 0x254 from the pattern's first word (mov ip, #0x254)
+        w = kf.DMX_RX_COUNT_513
+        self.assertEqual(w & 0xFFFFFF00, 0xE24C0000)  # sub r0, ip, #imm (no rotation)
+        self.assertEqual(kf.DMX_RX_REARM[0], 0xE3A0CF95)  # mov ip, #0x254
+        self.assertEqual(0x254 - (w & 0xFF), 513)
+
+    def test_idempotent(self):
+        once, _ = kf.fix_dmx_rx(dmx_image())
+        twice, status = kf.fix_dmx_rx(once)
+        self.assertEqual((twice, status), (once, 'already fixed'))
+
+    def test_ambiguous_is_left_alone(self):
+        img = dmx_image(copies=2)
+        self.assertEqual(kf.fix_dmx_rx(img), (img, 'not found'))
+
+    def test_missing_is_left_alone(self):
+        img = bytes(0x8000)
+        self.assertEqual(kf.fix_dmx_rx(img), (img, 'not found'))
+
+    def test_only_searches_the_kernel(self):
+        img = dmx_image()
+        self.assertEqual(kf.fix_dmx_rx(img, 0x6000), (img, 'not found'))
+
+
 class RealKernels(unittest.TestCase):
     """Uses Strand images when present (they are not in the repo)."""
 
@@ -143,6 +185,26 @@ class RealKernels(unittest.TestCase):
     def test_v2_6_11(self):
         self.check('sn110-2_6_11.chk')
         self.check_reset('sn110-2_6_11.chk')
+
+    def test_dmx_rx_v2_10_5(self):
+        path = os.path.join(OFFICIAL, 'sn110-2_10_5.chk')
+        if not os.path.exists(path):
+            self.skipTest('sn110-2_10_5.chk not present')
+        with open(path, 'rb') as f:
+            data = f.read()
+        fixed, status = kf.fix_dmx_rx(data, make_chk.find_fs_offset(data))
+        self.assertEqual(status, 'fixed')
+        self.assertEqual(struct.unpack_from('<I', data, 0x6AD90)[0], 0xE3E00A0E)
+        self.assertEqual(struct.unpack_from('<I', fixed, 0x6AD90)[0], kf.DMX_RX_COUNT_513)
+        self.assertEqual(fixed[:0x6AD90] + fixed[0x6AD94:], data[:0x6AD90] + data[0x6AD94:])
+
+    def test_dmx_rx_other_drivers_unchanged(self):
+        path = os.path.join(OFFICIAL, 'sn110-2_6_11.chk')
+        if not os.path.exists(path):
+            self.skipTest('sn110-2_6_11.chk not present')
+        with open(path, 'rb') as f:
+            data = f.read()
+        self.assertEqual(kf.fix_dmx_rx(data, make_chk.find_fs_offset(data)), (data, 'not found'))
 
     def check_reset(self, name):
         with open(os.path.join(OFFICIAL, name), 'rb') as f:
