@@ -17,7 +17,7 @@
 #
 # By default the Strand image comes from the node itself
 # (tools/fetch_device_base.py): the node's original Strand firmware (the
-# first Strand image seen in its main bank, saved in ~/.sn110/bases/<mac>/),
+# first Strand image seen in its main bank, saved in dump/bases/<mac>/),
 # or else the Strand firmware the current install was built on, from a saved
 # copy or the backup bank.
 # Set ORIGINAL_CHK=<file.chk> to use an image you already have. Before

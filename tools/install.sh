@@ -37,7 +37,7 @@
 #   Strand's original .chk image is the base (for the kernel and other
 #   filesystem contents). By default it is read from the node itself
 #   (tools/fetch_device_base.py), so no JTAG dump is needed. A copy of every
-#   Strand image found is kept in ~/.sn110/bases/<mac>/, so a reinstall
+#   Strand image found is kept in dump/bases/<mac>/, so a reinstall
 #   builds on the same Strand firmware as the first install. To use an
 #   image you already have, set BASE_CHK=<file.chk>.
 #

@@ -40,7 +40,7 @@ not saved; the only change is a small helper program in the node's RAM,
 which is removed at the end. Before reading, it checks that the board's
 flash is laid out as expected (`flash-mapping-check.txt`) and stops if not.
 It reads the flash twice and keeps the result only if both reads match.
-Clean Strand images are also saved to `~/.sn110/bases/<mac>/`.
+Clean Strand images are also saved to `dump/bases/<mac>/`.
 
 ### The Two Firmware Banks
 
@@ -65,9 +65,9 @@ reads; nothing on the node changes:
 2. It copies `flashread`, a small read-only helper, into the node's RAM,
    downloads both banks over HTTP (about 3 s each), and removes the helper.
 3. It saves a copy of every clean Strand image it finds on your computer,
-   in `~/.sn110/bases/<mac>/` (one folder per node; set `SN110_HOME` to
-   use another place). Copies are named by their content and never
-   overwritten.
+   in `dump/bases/<mac>/` in the project folder (one folder per node; set
+   `SN110_HOME` to use another place). Copies are named by their content
+   and never overwritten.
 4. It chooses the Strand image to build on:
     - If the main bank holds Strand firmware, it uses that. It is what the
       node runs now.
@@ -81,11 +81,20 @@ reads; nothing on the node changes:
 Every image is checked (checksum, kernel, version) before it is used. A
 damaged read is never used.
 
-!!! tip "Keep `~/.sn110`"
+!!! tip "Keep `dump/bases`"
     The saved copies are what make a reinstall reliable. Suppose a unit got a
     Strand update after it left the factory: then the backup bank holds an
     older version than the main bank did. After the first install, only the
     saved copy still has the newer Strand firmware.
+
+    **When you upgrade to a newer release, copy the `dump` folder from the
+    old release folder into the new one** before you delete the old one.
+    Or set `SN110_HOME` to a folder outside the release folders, so that
+    every release uses the same copies.
+
+    Earlier versions of the tools kept the copies in `~/.sn110/bases/`. The
+    tools copy any they find there into `dump/bases/` and leave the old
+    folder as it is.
 
 To use a Strand image file you already have, set `BASE_CHK` (`ORIGINAL_CHK`
 for `restore.sh`). The node is then not read:
@@ -130,7 +139,7 @@ shows a warning before you confirm. If it works, please report it so it can
 be added to the list. `restore.sh` is not limited by this list: it only puts
 Strand's own firmware back. It puts back the node's **original** Strand
 firmware: the first Strand image the tools saw in its main bank (recorded in
-`~/.sn110/bases/<mac>/original.txt`).
+`dump/bases/<mac>/original.txt`).
 
 Every build also fixes a bug in Strand's compiled kernel code that can hang
 a node while DMX output runs. See
@@ -281,7 +290,7 @@ After the reboot, the open firmware runs permanently.
 
 This writes the node's **original** Strand firmware back to the main bank:
 the first Strand image the tools read from its main bank, kept in
-`~/.sn110/bases/<mac>/`. If there is no record of it (for example, a node
+`dump/bases/<mac>/`. If there is no record of it (for example, a node
 first installed with an older version of these tools), it uses the Strand
 firmware the current install was built on, from a saved copy or the backup
 bank. It shows the plan and

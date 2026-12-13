@@ -82,8 +82,9 @@ on the same network as the SN110.
      off the node while it flashes (about a minute). It reboots when it
      is done.
 
-     A copy of Strand's firmware from your node is kept in
-     ~/.sn110/bases/. Keep it: a later reinstall or restore uses it.
+     A copy of Strand's firmware from your node is kept in this folder,
+     in dump/bases/. Keep it: a later reinstall or restore uses it. When
+     you unpack a newer release, copy the dump folder into the new folder.
      Running the installer again is safe; if the node already has this
      firmware, it changes nothing.
 
