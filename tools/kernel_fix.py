@@ -173,7 +173,7 @@ def fix_late_allocs(code, base=0):
 # command. The watchdog resets the NS7520 but not the SDRAM chip. If the
 # reset comes in the middle of a burst, the SDRAM goes on putting data on the
 # bus. The CPU then cannot read the boot code from flash, and the node hangs
-# until it is switched off. On unit A this happened in 2 of 5 reboots
+# until it is switched off. On a test node this happened in 2 of 5 reboots
 # (2026-12-10). On the hung node, JTAG reads of any address returned kernel
 # code that changed on every read, with every chip select at its reset value.
 #

@@ -8,8 +8,7 @@ permanently, use tools/install.sh (it packs the web UI into the flash image).
 Uses FTP (active mode) to stage files in /tmp/, then telnet to
 copy them to their final locations with the shell `cp` command.
 
-Usage: python3 tools/deploy_web.py [ip_address]
-       Default IP: 192.168.0.71
+Usage: python3 tools/deploy_web.py <ip_address>
 
 Prerequisites:
   - make docker-cgi-bflt   (builds build/cgi_config.bflt)
@@ -24,7 +23,9 @@ import sys
 import time
 import os
 
-IP = sys.argv[1] if len(sys.argv) > 1 else "192.168.0.71"
+if len(sys.argv) < 2:
+    sys.exit("Usage: python3 tools/deploy_web.py <node-ip>")
+IP = sys.argv[1]
 BFLT = "build/cgi_config.bflt"
 IAC, DO, WONT = 255, 253, 252
 

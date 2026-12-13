@@ -157,7 +157,7 @@ the affected functions in an image: `make_chk.py --base <file> --info`.
 
 ## Verification
 
-On unit A, built on v2.10.5 with the fix: 25 minutes of DMX output on both
+Built on v2.10.5 with the fix: 25 minutes of DMX output on both
 ports (from sACN), with `ps` and `/proc` reads every few seconds and the
 watchpoint armed. The watchpoint never fired. Without the fix, the same
 load hit it after 90 s, 117 s, 346 s and about 6 minutes.

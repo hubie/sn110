@@ -26,7 +26,8 @@ and v2.10.5 in the backup bank):
 
 ## What has not been tested yet
 
-- Real lighting consoles. So far the tests used our own sACN sender.
+- Real lighting consoles. So far the tests used the sACN sender in
+  `tools/sacn_sender.py`.
   Multicast from a console, and more than one source on a universe, are the
   most useful things to try.
 - Real fixtures and dimmers, and a DMX analyzer. If a fixture flickers,

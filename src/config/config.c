@@ -2,7 +2,7 @@
  * Configuration file parser
  *
  * Reads and writes the 220node.cfg configuration in Strand format:
- *   nodeaddr = 192.168.0.71
+ *   nodeaddr = 192.168.1.50
  *   hostname = SN110
  *   macaddr = 00:E0:01:12:34:56
  *

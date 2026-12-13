@@ -62,7 +62,7 @@ struct dmx_config {
  * DMX output frame period. The driver sends the frame buffer again every
  * period, whether or not new data was written. It counts in ticks of
  * 5.12 ms and uses rate / 5 ticks (rounded down), at least 5 ticks.
- * Measured on unit A (2026-12-10), 512 slots, rate → frames/s:
+ * Measured 2026-12-10, 512 slots, rate → frames/s:
  *   25 → 39.05 (5 ticks; a 512-slot frame takes about 23 ms on the wire,
  *               so this is close to the DMX maximum; no transmit errors)
  *   30 or 33 → 32.56 (6 ticks; 30 is what Strand's own lxnetdmx uses)

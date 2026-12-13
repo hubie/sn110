@@ -74,7 +74,10 @@ LIB_SRCS = src/sacn/sacn.c src/sacn/sacn_tx.c src/artnet/artnet.c src/shownet/sh
 TEST_SRCS = tests/test_basics.c $(LIB_SRCS)
 
 # --- Device Configuration ---
-IP ?= 192.168.0.71
+IP ?=
+# The node's address is required for the targets that talk to a node:
+#   make deploy-ram IP=<node-ip>
+require_ip = @test -n "$(IP)" || { echo "Give the node's address: make $@ IP=<node-ip>"; exit 1; }
 FTP_USER ?= anonymous
 FTP_PASS ?= anonymous
 
@@ -120,6 +123,7 @@ help:
 	@echo "  make deploy-flash Flash to device (persistent, read SAFETY.md first!)"
 	@echo "  make backup       Download all files from device via FTP"
 	@echo "  make restore      Restore original lxnetdmx to device"
+	@echo "  (the targets that talk to a node need IP=<node-ip>)"
 	@echo "  make clean        Remove build artifacts"
 
 # ==============================================================================
@@ -448,6 +452,7 @@ docker-shell: docker-build
 # ==============================================================================
 
 deploy-ram: $(TARGET_BFLT)
+	$(require_ip)
 	@echo "Uploading $(TARGET_BFLT) to $(IP):/tmp/$(TARGET)..."
 	curl -T $(TARGET_BFLT) -u $(FTP_USER):$(FTP_PASS) ftp://$(IP)/tmp/$(TARGET)
 	@echo ""
@@ -459,9 +464,11 @@ deploy-ram: $(TARGET_BFLT)
 	@echo "  ps"
 
 deploy-web: build/cgi_config.bflt
+	$(require_ip)
 	python3 tools/deploy_web.py $(IP)
 
 deploy-flash: $(TARGET_BFLT) build/cgi_config.bflt
+	$(require_ip)
 	@echo "⚠️  This permanently installs the firmware (daemon + web UI) to flash."
 	@echo "Have you tested it with deploy-ram first? Press Ctrl-C to abort, Enter to continue..."
 	@read _confirm
@@ -472,14 +479,17 @@ deploy-flash: $(TARGET_BFLT) build/cgi_config.bflt
 # ==============================================================================
 
 backup:
+	$(require_ip)
 	@echo "Backing up device at $(IP) to dump/firmware/..."
 	tools/backup.sh $(IP)
 
 deploy:
+	$(require_ip)
 	@echo "Deploying open firmware to $(IP)..."
 	./tools/install.sh $(IP)
 
 restore:
+	$(require_ip)
 	@echo "Restoring original firmware to $(IP)..."
 	./tools/restore.sh $(IP)
 

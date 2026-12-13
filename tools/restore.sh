@@ -4,9 +4,8 @@
 # Runs on your COMPUTER to restore the original Strand firmware by
 # flashing the official .chk image to the device.
 #
-# Usage: ./tools/restore.sh [ip_address]
+# Usage: ./tools/restore.sh <ip_address>
 #        YES=1 ./tools/restore.sh <ip>   do not ask before flashing
-#        Default IP: 192.168.0.71
 #
 # Writes the MAIN bank only; the BACKUP bank is never written. Safe to run
 # again: if the main bank already holds Strand firmware, nothing changes.
@@ -34,7 +33,7 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 cd "$PROJECT_DIR"
 
-IP="${1:-192.168.0.71}"
+IP="${1:?Usage: $0 <node-ip>}"
 if [ -n "$ORIGINAL_CHK" ]; then
     FETCH_BASE=0
 else

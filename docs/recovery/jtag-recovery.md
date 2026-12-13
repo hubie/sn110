@@ -53,12 +53,12 @@ to the pads. Ribbon wire *N* is connector pin *N*; wire 1 has the stripe.
     With a short ribbon soldered straight to the pads, reads are exact at
     50 kHz–1 MHz and the chip ID reads cleanly up to 4 MHz.
 
-!!! warning "Unplug the laptop charger and external monitors"
-    With the laptop grounded through its charger or a monitor, plugging or
-    unplugging the SN110's PoE knocks the J-Link off USB
+!!! warning "Keep the computer's ground away from the J-Link"
+    When the computer is grounded through a charger or an external monitor,
+    plugging or unplugging the SN110's PoE can knock the J-Link off USB
     (`LIBUSB_ERROR_IO` / `LIBUSB_ERROR_NO_DEVICE`). It comes back about a
-    second later, but by then the CPU has passed its debuggable window. With
-    the laptop on battery and no monitors, the J-Link stays connected.
+    second later, but by then the CPU has passed its debuggable window. A
+    laptop on battery with no monitors keeps the J-Link connected.
 
 RESET* (pin 158) has no breakout pad. If you can wire it to J-Link pin 10
 (and pull TRST* high with 10 kΩ), `reset halt` would catch the CPU on its
@@ -296,7 +296,7 @@ appeared at `0x200000`), and from the configuration text found at
 | `halt` times out at every speed | The CPU is stalled (debug status `0x04`) or has stopped responding to debug requests. Power-cycle and catch it early (step 2). |
 | "Halted" but CPSR/PC/memory are all `0xFFFFFFFF` | The board was powering down. Not a real halt. |
 | `Embedded ICE version 15`, `comms ctrl: 0xffffffff` | `init` ran while the board was unpowered. Restart OpenOCD with the board on. |
-| `No J-Link device found` / `LIBUSB_ERROR_*` right after a PoE plug or unplug | Ground loop through the laptop charger or monitors. Unplug them and replug the J-Link. |
+| `No J-Link device found` / `LIBUSB_ERROR_*` right after a PoE plug or unplug | Ground loop through the computer's charger or monitors. Unplug them (run a laptop on battery) and replug the J-Link. |
 | `timeout waiting for SYSCOMP & DBGACK` | A debug access to a peripheral stalled the bus (for example a read of `0xFFC00000`). Power-cycle. |
 | Every read returns the same register value (e.g. `0x000000DB`) | Long or noisy JTAG wiring. Shorten it (see [Wiring](#wiring)). |
 | VTarget reads about 0.9 V while the board is "off" | The chip is partly powered through the JTAG lines. Boots after that can skip a clean reset. Unplug the PoE for longer. |

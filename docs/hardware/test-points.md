@@ -10,11 +10,11 @@ board. For what to do once connected, see
 [board-top.jpg](img/board-top.jpg)). The labels are drawn by
 `tools/annotate_board.py`; edit its tables to correct or add one.*
 
-!!! note "This photo shows a different unit"
-    This is unit B; the JTAG work was done on unit A, whose board differs
-    slightly (see [Board Overview](board-overview.md#board-details)). The two
+!!! note "Boards differ slightly"
+    The JTAG work was done on a board that differs slightly from this one
+    (see [Board Overview](board-overview.md#board-details)). The two
     electrolytic capacitors are on the back of the board: see the
-    [back of the board](board-overview.md#back-of-the-board) photo (unit A).
+    [back of the board](board-overview.md#back-of-the-board) photo.
 
 ## JTAG pads
 
@@ -70,10 +70,10 @@ pin *N*; wire 1 has the stripe.
     looked like a broken chip. A short ribbon soldered straight to the pads
     fixed it: reads are exact from 50 kHz to 1 MHz.
 
-!!! warning "Unplug the laptop's charger and external monitors"
-    With the laptop grounded through its charger or a monitor, plugging or
-    unplugging the SN110's PoE knocks the J-Link off USB. On battery with no
-    monitors, it stays connected.
+!!! warning "Keep the computer's ground away from the J-Link"
+    When the computer is grounded through a charger or an external monitor,
+    plugging or unplugging the SN110's PoE can knock the J-Link off USB. A
+    laptop on battery with no monitors keeps it connected.
 
 ## 3.3 V and GND
 
@@ -127,4 +127,4 @@ visible sign. See [Capacitor Replacement](capacitor-replacement.md).
 |---|---|
 | U5: Intel TE28F320C3-B | 4 MB, 16-bit, bottom-boot CFI flash (under the sticker). For the partition map, see [Flash Filesystem](../reference/flash-filesystem.md). |
 | U7, U15: Samsung K4S641632H SDRAM | 2 × 64 Mbit = 16 MB |
-| "V2.6.11" sticker on U5 | The factory firmware version of this unit (unit B), not a board revision |
+| "V2.6.11" sticker on U5 | The factory firmware version of this board, not a board revision. The board ran v2.10.7 |

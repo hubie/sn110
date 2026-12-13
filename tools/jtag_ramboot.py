@@ -27,9 +27,9 @@ make_chk.py image with its kernel data zeroed):
 Hardware notes:
   - JTAG: SEGGER J-Link (10-pin Cortex Debug) wired straight to the board
     pads with a short ribbon. Long wires broke debug reads.
-  - Keep the laptop off its charger AND external monitors while the J-Link
-    is connected: their ground path knocks the J-Link off USB whenever the
-    PoE is plugged or unplugged.
+  - Keep the computer off its charger AND external monitors while the
+    J-Link is connected (a laptop on battery): their ground path knocks the
+    J-Link off USB whenever the PoE is plugged or unplugged.
 
 Usage:
     python3 tools/jtag_ramboot.py [--image CHK] [--speed KHZ] [--no-verify]

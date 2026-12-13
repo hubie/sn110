@@ -58,7 +58,7 @@ At "Maximum" the desk sends the next frame less than about 1.7 ms after the
 last slot. The gap timer never closes the buffer, so
 frames run together until the 8191 bytes are full (about 16 frames). Each
 of those buffers is dropped: 39 frames per second / 16 = about 2.4 drops
-per second, which is what `/proc/dmx` showed at the theatre.
+per second, which is what `/proc/dmx` showed in the test.
 
 ### What the input needs
 
@@ -67,8 +67,8 @@ start of the next frame** (the break, mark after break and start code count
 as part of that time). We state **2 ms** to leave a margin. With all 512
 channels that allows up to about 40 frames per second.
 
-Measured on unit A (2026-12-11): the loopback leaves 3.0 ms between frames
-(39.1 frames per second); the input's gap timer setting (CT, register
+Measured on 2026-12-11, with a DMX cable from port 1's output to port 2's
+input. The output leaves 3.0 ms between frames (39.1 frames per second); the input's gap timer setting (CT, register
 0xFFD00018) was raised step by step until frames ran together:
 
 | CT | Manual's formula | Frames received (of 39.1/s) |
@@ -81,14 +81,14 @@ Measured on unit A (2026-12-11): the loopback leaves 3.0 ms between frames
 
 The edge (3.0 ms) is at CT 11, so one step is about 143 us, not the 27.8 us
 of the formula `512 × (CT + 10) / 18.432 MHz`. At the driver's CT 2 that is
-12 × 143 us ≈ 1.7 ms. This fits the desk results: our 2.9 ms gaps and the
+12 × 143 us ≈ 1.7 ms. This fits the desk results: the open firmware's own output (2.9 ms gaps) and the
 Element's "Fast" (33 frames per second) work, "Maximum" does not. The
 buffer gap timer is slow by a similar factor (see below).
 
 ### Reproducing it without a desk
 
-The loopback (port 1 output → port 2 input) leaves 2.9 ms between frames, so
-it works on both firmwares. Setting the input's gap timer much longer than a
+Connect port 1's output to port 2's input with a DMX cable. The output
+leaves 2.9 ms between frames, so the input works on both firmwares. Setting the input's gap timer much longer than a
 frame gives the same failure as the desk:
 
 ```
@@ -106,8 +106,8 @@ and 512 slots). A buffer can then never hold more than one frame.
 
 | Input timing | Before | After |
 |---|---|---|
-| Gap between frames (all desks at a normal speed, the loopback) | every frame | every frame, unchanged |
-| Frames back to back (gap timer stretched, loopback) | 0 frames/s | 19.5 of 39 frames/s, all 512 slots correct, no drops |
+| Gap between frames (all desks at a normal speed, the node's own output) | every frame | every frame, unchanged |
+| Frames back to back (the node's own output, gap timer stretched) | 0 frames/s | 19.5 of 39 frames/s, all 512 slots correct, no drops |
 
 Why only every other frame: the DMA moves 4-byte words, and 513 = 128 × 4 +
 1. The last byte waits in the serial FIFO until the gap timer closes the
@@ -134,7 +134,7 @@ about half its rate instead of none.
 ## What would give every frame, and why we stopped
 
 Every frame needs the buffer closed at the break, with the last byte
-flushed from the FIFO. We tried these on unit A (RAM patches, 2026-12-10):
+flushed from the FIFO. We tried these as RAM patches (2026-12-10):
 
 - **Break interrupt while receiving.** RBRK is set again for as long as
   the line is in a break. With the break interrupt left on, the break that

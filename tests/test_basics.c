@@ -1308,7 +1308,7 @@ static void test_rxh_back_to_back_with_fix(void) {
     rxh_t h; rxh_sample_t c = {0, 0, 0, 0};
     rxh_init(&h);
     rxh_feed(&h, &c, 1, 39, 39, 39, 0);
-    /* measured on unit A: about 8800 receive interrupts/s, 19.5 frames/s */
+    /* measured: about 8800 receive interrupts/s, 19.5 frames/s */
     assert(rxh_feed(&h, &c, 2, 8800, 20, 20, 0) == RXH_OK);      /* not yet */
     assert(rxh_feed(&h, &c, 1, 8800, 20, 20, 0) == RXH_HALF);    /* 3 in a row */
     assert(h.fps_x10 == 200);

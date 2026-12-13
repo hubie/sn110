@@ -7,7 +7,7 @@
  * off and on (docs/solutions/runtime-errors/reboot-hang-sdram-burst.md).
  * make_chk.py repairs this in the images it builds (tools/kernel_fix.py,
  * fix_reset), but the first install from Strand's firmware ends with a reboot
- * by Strand's own, unrepaired kernel: on unit A, 2 of 2 such reboots hung.
+ * by Strand's own, unrepaired kernel: in testing, 2 of 2 such reboots hung.
  *
  * install.sh runs this program on the node over telnet before it starts the
  * flash. It makes the same change as fix_reset, in the kernel's code in RAM

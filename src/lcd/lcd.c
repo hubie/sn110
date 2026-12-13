@@ -80,7 +80,7 @@ static void format_ip(char *buf, int bufsize, uint32_t ip)
 }
 
 /*
- * MAC format: "00E001:00ECFD" (13 chars)
+ * MAC format: "00E001:123456" (13 chars)
  * Colon at midpoint leverages the kernel's extra pixel at screen position 8.
  */
 static void format_mac(char *buf, int bufsize, const uint8_t *mac)
