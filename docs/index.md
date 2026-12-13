@@ -26,14 +26,13 @@ Compared with Strand's own firmware:
 
 | | Strand firmware | Open firmware |
 |---|---|---|
+| **Protocol** | ShowNet only, which current consoles do not use | sACN (E1.31), in and out |
+| **Display** | name, IP address, "DMX Out" / "DMX In" per port | also each port's universe, live data, hold countdown, link down |
 | **DMX output rate** | about 33 frames/s | about 39 frames/s, near the maximum for 512 slots |
-| **Random freezes with DMX output** | after seconds to minutes ([kernel bug](solutions/runtime-errors/kernel-stack-bug-hang.md)) | kernel repaired by the installer |
-| **Software reboots** | about 2 in 5 never finish ([details](solutions/runtime-errors/reboot-hang-sdram-burst.md)) | no hangs in 41 test reboots |
-| **DMX input, desk at "Maximum" speed** | nothing ([ETC FAQ](https://support.etcconnect.com/ETC/Getting_Started_with_ETC_and_FAQ/Problems_with_Strand_SN110_node_receiving_DMX)) | about every other frame ([details](solutions/runtime-errors/dmx-input-fast-desk.md)); "Fast" gives every frame on both |
-| **Settings-page loads** | node stops answering after about 125 ([details](solutions/runtime-errors/httpd-cgi-fd-leak.md)) | web server repaired by the installer |
+| **Stability** | can [freeze](solutions/runtime-errors/kernel-stack-bug-hang.md), [hang when it reboots](solutions/runtime-errors/reboot-hang-sdram-burst.md), or [stop answering after repeated settings-page loads](solutions/runtime-errors/httpd-cgi-fd-leak.md) | numerous stability fixes, made by the installer |
+| **DMX input, frames less than 2 ms apart** | stops working: receives nothing ([ETC support article](https://support.etcconnect.com/ETC/Getting_Started_with_ETC_and_FAQ/Problems_with_Strand_SN110_node_receiving_DMX)) | keeps working: about every other frame, with a warning on the display and web page ([details](solutions/runtime-errors/dmx-input-fast-desk.md)) |
 | **Network address** | DHCP or static | DHCP with a static fallback, set from the web page |
 | **Output rate** | fixed | per port: maximum or slower, down to 1 frame/s |
-| **Display** | name, IP address, "DMX Out" / "DMX In" per port | also each port's universe, live data, hold countdown, link down |
 
 ## Hardware at a Glance
 

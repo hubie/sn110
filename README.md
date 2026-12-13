@@ -37,39 +37,32 @@ status display.
 
 ## Better than the original
 
-Compared with Strand's own firmware, the open firmware also:
+Compared with Strand's own firmware:
 
-- **Faster DMX output.** Each port sends about 39 frames per second,
-  near the maximum for a full 512-slot frame. Strand's firmware sends
-  about 33.
-- **No more random freezes.** Strand's kernel has a compiler bug in 49
-  functions: an interrupt at the wrong moment corrupts memory. With DMX
-  output running, a node could freeze after seconds or minutes until it was
-  switched off and on. The installer repairs the kernel.
-  ([Details](docs/solutions/runtime-errors/kernel-stack-bug-hang.md))
-- **Reboots that finish.** On Strand's kernel, about 2 in 5 reboots
-  (after an update, a settings change or a reboot from the web page) never
-  finish, and the node waits for a power cycle. Strand's own reboot page
-  tells you to power-cycle if nothing happens. With the open firmware: no
-  hangs in 41 test reboots.
-  ([Details](docs/solutions/runtime-errors/reboot-hang-sdram-burst.md))
-- **DMX input from fast desks.** A desk set to its fastest DMX speed
-  (ETC "Maximum") sends frames back to back, and Strand's firmware then
-  receives nothing. The open firmware still gets about every other frame,
-  and shows a warning on its display and web page while this happens.
-  For every frame, use the desk's "Fast" setting, as ETC advises.
-  ([Details](docs/solutions/runtime-errors/dmx-input-fast-desk.md))
-- **A web server that keeps running.** Strand's web server leaves two
-  files open each time a settings page is loaded. After about 125 loads it
-  runs out, and the whole node stops answering until it is switched off and
-  on. The installer repairs the web server.
-  ([Details](docs/solutions/runtime-errors/httpd-cgi-fd-leak.md))
-- **DHCP with a static fallback.** The node asks for an address, and
-  uses the static address if no DHCP server answers.
+- **sACN (E1.31).** Strand's firmware only speaks ShowNet, which current
+  consoles do not use. The open firmware sends and receives sACN, so the
+  node works with today's consoles and lighting software.
 - **A display you can read at a glance.** Strand's LCD shows the name,
   the IP address and "DMX Out" or "DMX In" for each port. The open firmware
   also shows each port's universe, whether data is live, a countdown when
   an output holds its last look, and when the network link is down.
+- **Faster DMX output.** Each port sends about 39 frames per second,
+  near the maximum for a full 512-slot frame. Strand's firmware sends
+  about 33.
+- **Numerous stability fixes.** Strand's firmware can
+  [freeze](docs/solutions/runtime-errors/kernel-stack-bug-hang.md),
+  [hang when it reboots](docs/solutions/runtime-errors/reboot-hang-sdram-burst.md),
+  or [stop answering after repeated settings-page loads](docs/solutions/runtime-errors/httpd-cgi-fd-leak.md),
+  until it is switched off and on. The installer repairs these.
+- **DMX input from fast sources.** The node's DMX input needs at least
+  2 ms between frames. Some consoles can send frames closer together, and
+  Strand's firmware then stops working: it receives nothing
+  ([ETC support article](https://support.etcconnect.com/ETC/Getting_Started_with_ETC_and_FAQ/Problems_with_Strand_SN110_node_receiving_DMX)).
+  The open firmware keeps working. It receives about every other frame,
+  and shows a warning on the display and web page while this happens.
+  ([Details](docs/solutions/runtime-errors/dmx-input-fast-desk.md))
+- **DHCP with a static fallback.** The node asks for an address, and
+  uses the static address if no DHCP server answers.
 
 ## Works with
 
