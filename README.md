@@ -60,6 +60,11 @@ Compared with Strand's own firmware, the open firmware also:
   and shows a warning on its display and web page while this happens.
   For every frame, use the desk's "Fast" setting, as ETC advises.
   ([Details](docs/solutions/runtime-errors/dmx-input-fast-desk.md))
+- 🕸️ **A web server that keeps running.** Strand's web server leaves two
+  files open each time a settings page is loaded. After about 125 loads it
+  runs out, and the whole node stops answering until it is switched off and
+  on. The installer repairs the web server.
+  ([Details](docs/solutions/runtime-errors/httpd-cgi-fd-leak.md))
 - 🌐 **DHCP with a static fallback.** The node asks for an address, and
   uses the static address if no DHCP server answers.
 - 📟 **A display you can read at a glance.** Strand's LCD shows the name,
