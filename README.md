@@ -39,6 +39,10 @@ status display.
 
 Compared with Strand's own firmware, the open firmware also:
 
+- **A display you can read at a glance.** Strand's LCD shows the name,
+  the IP address and "DMX Out" or "DMX In" for each port. The open firmware
+  also shows each port's universe, whether data is live, a countdown when
+  an output holds its last look, and when the network link is down.
 - **Faster DMX output.** Each port sends about 39 frames per second,
   near the maximum for a full 512-slot frame. Strand's firmware sends
   about 33.
@@ -47,18 +51,15 @@ Compared with Strand's own firmware, the open firmware also:
   [hang when it reboots](docs/solutions/runtime-errors/reboot-hang-sdram-burst.md),
   or [stop answering after repeated settings-page loads](docs/solutions/runtime-errors/httpd-cgi-fd-leak.md),
   until it is switched off and on. The installer repairs these.
-- **DMX input from fast desks.** A desk set to its fastest DMX speed
-  (ETC "Maximum") sends frames back to back, and Strand's firmware then
-  receives nothing. The open firmware still gets about every other frame,
-  and shows a warning on its display and web page while this happens.
-  For every frame, use the desk's "Fast" setting, as ETC advises.
+- **DMX input from fast sources.** The node's DMX input needs at least
+  2 ms between frames. Some consoles can send frames closer together, and
+  Strand's firmware then receives nothing
+  ([ETC support article](https://support.etcconnect.com/ETC/Getting_Started_with_ETC_and_FAQ/Problems_with_Strand_SN110_node_receiving_DMX)).
+  The open firmware still receives about every other frame, and shows a
+  warning on the display and web page while this happens.
   ([Details](docs/solutions/runtime-errors/dmx-input-fast-desk.md))
 - **DHCP with a static fallback.** The node asks for an address, and
   uses the static address if no DHCP server answers.
-- **A display you can read at a glance.** Strand's LCD shows the name,
-  the IP address and "DMX Out" or "DMX In" for each port. The open firmware
-  also shows each port's universe, whether data is live, a countdown when
-  an output holds its last look, and when the network link is down.
 
 ## Works with
 
