@@ -50,9 +50,9 @@ Compared with Strand's own firmware:
   near the maximum for a full 512-slot frame. Strand's firmware sends
   about 33.
 - **Numerous stability fixes.** Strand's firmware can
-  [freeze](docs/solutions/runtime-errors/kernel-stack-bug-hang.md),
-  [hang when it reboots](docs/solutions/runtime-errors/reboot-hang-sdram-burst.md),
-  or [stop answering after repeated settings-page loads](docs/solutions/runtime-errors/httpd-cgi-fd-leak.md),
+  [freeze](https://hubie.github.io/sn110/solutions/runtime-errors/kernel-stack-bug-hang/),
+  [hang when it reboots](https://hubie.github.io/sn110/solutions/runtime-errors/reboot-hang-sdram-burst/),
+  or [stop answering after repeated settings-page loads](https://hubie.github.io/sn110/solutions/runtime-errors/httpd-cgi-fd-leak/),
   until it is switched off and on. The installer repairs these.
 - **DMX input from fast sources.** The node's DMX input needs at least
   2 ms between frames. Some consoles can send frames closer together, and
@@ -60,7 +60,7 @@ Compared with Strand's own firmware:
   ([ETC support article](https://support.etcconnect.com/ETC/Getting_Started_with_ETC_and_FAQ/Problems_with_Strand_SN110_node_receiving_DMX)).
   The open firmware keeps working. It receives about every other frame,
   and shows a warning on the display and web page while this happens.
-  ([Details](docs/solutions/runtime-errors/dmx-input-fast-desk.md))
+  ([Details](https://hubie.github.io/sn110/solutions/runtime-errors/dmx-input-fast-desk/))
 - **DHCP with a static fallback.** The node asks for an address, and
   uses the static address if no DHCP server answers.
 
@@ -82,13 +82,13 @@ or QLC+. If you use it with something else, please tell us how it went.
 
 1. **Check the power supply.** Units from 2004 often fail because two
    capacitors in the power supply have aged. The
-   [capacitor guide](docs/hardware/capacitor-replacement.md) shows which
+   [capacitor guide](https://hubie.github.io/sn110/hardware/capacitor-replacement/) shows which
    ones to replace.
 2. **Download** the latest `sn110-open-firmware-*.tar.gz` from
    [Releases](https://github.com/hubie/sn110/releases) and unpack it.
    You need a Mac or Linux computer with Python 3 and `curl`. Nothing to
    compile. (To build from source instead, see the
-   [build guide](docs/getting-started/building.md).)
+   [build guide](https://hubie.github.io/sn110/getting-started/building/).)
 3. **Install over the network**, then open `http://<node-ip>/` to set it up.
    In the unpacked folder:
 
@@ -100,22 +100,22 @@ or QLC+. If you use it with something else, please tell us how it went.
    own kernel, which this project does not distribute, so the installer
    reads it from your unit over the network first.
 
-The [installation guide](docs/getting-started/deploying.md) has the details.
+The [installation guide](https://hubie.github.io/sn110/getting-started/deploying/) has the details.
 
 ## Documentation
 
 The full documentation is at **[hubie.github.io/sn110](https://hubie.github.io/sn110/)**
 (also in [`docs/`](docs/)):
 
-- **[Hardware](docs/hardware/board-overview.md)**: the boards, the JTAG pads,
+- **[Hardware](https://hubie.github.io/sn110/hardware/board-overview/)**: the boards, the JTAG pads,
   test points, the DMX ports, the LCD
-- **[Building and installing](docs/getting-started/building.md)**: Docker
+- **[Building and installing](https://hubie.github.io/sn110/getting-started/building/)**: Docker
   builds, tests, installing, going back to the Strand firmware
-- **[Firmware internals](docs/firmware/architecture.md)**: the daemon,
+- **[Firmware internals](https://hubie.github.io/sn110/firmware/architecture/)**: the daemon,
   protocols, configuration, display
-- **[Recovery](docs/recovery/jtag-recovery.md)**: what to do if a unit does
+- **[Recovery](https://hubie.github.io/sn110/recovery/jtag-recovery/)**: what to do if a unit does
   not boot
-- **[Reverse-engineering notes](docs/reference/reverse-engineering-log.md)**:
+- **[Reverse-engineering notes](https://hubie.github.io/sn110/reference/reverse-engineering-log/)**:
   what we found out about the hardware and Strand's software, and how
 
 ## Help wanted
