@@ -27,6 +27,7 @@
 #include "shownet/shownet.h"
 #include "config/config.h"
 #include "lcd/lcd.h"
+#include "rxhealth/rxhealth.h"
 
 #include <string.h>
 #include <signal.h>
@@ -81,6 +82,11 @@ static uint32_t g_hold_start_ms[DMX_MAX_PORTS];
 /* LCD update pacing */
 #define LCD_UPDATE_MS 1000
 static uint32_t g_lcd_last_update_ms = 0;
+
+/* DMX inputs getting frames back to back (desk at its fastest DMX speed) */
+static rxh_t    g_rxh[DMX_MAX_PORTS];
+static uint32_t g_rxh_last_ms = 0;
+static char     g_status_text[96];   /* what STATUS_PATH holds now */
 
 /* ========================================================================= */
 /* Timestamp helper                                                          */
@@ -265,6 +271,77 @@ static int detect_link(void)
     if (ifr.ifr_flags & IFF_UP)
         return 1;
     return 0;
+}
+#endif
+
+#ifndef HOST_BUILD
+/* Read a small /proc file into buf (NUL-terminated). Returns length or -1. */
+static int read_small_file(const char *path, char *buf, int size)
+{
+    int fd = open(path, O_RDONLY, 0), n, total = 0;
+
+    if (fd < 0)
+        return -1;
+    while (total < size - 1 && (n = read(fd, buf + total, size - 1 - total)) > 0)
+        total += n;
+    close(fd);
+    buf[total] = '\0';
+    return total;
+}
+
+/*
+ * Once a second: for each DMX input port, check whether it gets frames back
+ * to back (see rxhealth.h). Fills the LCD snapshot and keeps STATUS_PATH up
+ * to date for the web page; the file is written only when its text changes.
+ */
+static void check_rx_health(lcd_state_t *ls, uint32_t now)
+{
+    static char irqs[1024], dmx[1024];
+    char text[sizeof(g_status_text)];
+    int p, any_rx = 0, len = 0, fd;
+    uint32_t dt = g_rxh_last_ms ? now - g_rxh_last_ms : LCD_UPDATE_MS;
+
+    for (p = 0; p < DMX_MAX_PORTS; p++)
+        if (g_config.ports[p].mode == DMX_MODE_RX)
+            any_rx = 1;
+    text[0] = '\0';
+    if (any_rx && read_small_file("/proc/interrupts", irqs, sizeof(irqs)) > 0 &&
+        read_small_file("/proc/dmx", dmx, sizeof(dmx)) > 0) {
+        g_rxh_last_ms = now;
+        for (p = 0; p < DMX_MAX_PORTS; p++) {
+            rxh_sample_t smp;
+            int drv = 1 - p;   /* /dev/dmx0 is the driver's port 1 */
+
+            if (g_config.ports[p].mode != DMX_MODE_RX) {
+                rxh_init(&g_rxh[p]);
+                continue;
+            }
+            if (rxh_parse_interrupts(irqs, drv, &smp.irq, &smp.irq_dma) < 0 ||
+                rxh_parse_proc_dmx(dmx, drv, &smp.pkt, &smp.drp) < 0)
+                continue;   /* names not found (another driver): no report */
+            rxh_update(&g_rxh[p], &smp, dt);
+            ls->port[p].rx_warn = g_rxh[p].state;
+            ls->port[p].rx_fps_x10 = g_rxh[p].warn_fps_x10;
+            if (g_rxh[p].state != RXH_OK && len < (int)sizeof(text) - 32)
+                len += snprintf(text + len, sizeof(text) - len, "port%d_rx=%s %u.%u\n",
+                                p + 1, g_rxh[p].state == RXH_HALF ? "half" : "none",
+                                (unsigned)(g_rxh[p].warn_fps_x10 / 10),
+                                (unsigned)(g_rxh[p].warn_fps_x10 % 10));
+        }
+    }
+    if (strcmp(text, g_status_text) == 0)
+        return;
+    memcpy(g_status_text, text, sizeof(text));
+    if (!text[0]) {
+        unlink(STATUS_PATH);
+        return;
+    }
+    fd = open(STATUS_PATH ".new", O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (fd < 0)
+        return;
+    write(fd, text, len);
+    close(fd);
+    rename(STATUS_PATH ".new", STATUS_PATH);
 }
 #endif
 
@@ -703,6 +780,7 @@ int main(int argc, char *argv[])
                     }
                     /* DMX_MODE_OFF: all zeros from memset */
                 }
+                check_rx_health(&ls, now);
 
                 lcd_update(&ls);
             }

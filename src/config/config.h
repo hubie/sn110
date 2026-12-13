@@ -17,6 +17,10 @@
 #define CONFIG_FILE_PATH    "/etc/220node.cfg"
 #define CONFIG_FLASH_OK_PATH "/tmp/cfgsave.ok"
 #define CONFIG_NET_CHANGED_PATH "/tmp/cfgnet.chg"
+/* Live status from the daemon for the web page (RAM only; absent = nothing to report).
+ * One line per DMX input port that gets frames back to back:
+ * "port<N>_rx=half <frames/s>" or "port<N>_rx=none 0" (N = 1 or 2, as on the web page). */
+#define STATUS_PATH "/tmp/sn110status"
 #define DAEMON_PID_PATH     "/var/run/lxnetdmx.pid"
 #define IFUP_FILE_PATH      "/etc/ifup-eth0"
 #define CONFIG_MAX_LINE     256
