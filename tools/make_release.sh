@@ -33,7 +33,7 @@ fi
 
 NAME="sn110-open-firmware-$VERSION"
 BINARIES="build/sn110dmx.bflt build/cgi_config.bflt build/flashread.bflt build/rebootfix.bflt"
-TOOLS="tools/install.sh tools/restore.sh tools/make_chk.py tools/fetch_device_base.py tools/kernel_fix.py tools/live_reboot_fix.py"
+TOOLS="tools/install.sh tools/restore.sh tools/make_chk.py tools/fetch_device_base.py tools/kernel_fix.py tools/httpd_fix.py tools/live_reboot_fix.py"
 
 for f in $BINARIES; do
     if [ ! -f "$f" ]; then
@@ -54,7 +54,7 @@ cp tools/web/* "$DEST/tools/web/"
 cp README.md LICENSE "$DEST/"
 # The bundled tools must run from the bundle alone: import each one there,
 # away from the repository (a missing module, such as kernel_fix.py, stops here).
-if ! (cd "$STAGE" && python3 -I -c "import sys; sys.path.insert(0, '$NAME/tools'); import make_chk, fetch_device_base, kernel_fix, live_reboot_fix"); then
+if ! (cd "$STAGE" && python3 -I -B -c "import sys; sys.path.insert(0, '$NAME/tools'); import make_chk, fetch_device_base, kernel_fix, httpd_fix, live_reboot_fix"); then
     echo "❌ The bundled tools do not import from the bundle (a file is missing from TOOLS)"
     exit 1
 fi
