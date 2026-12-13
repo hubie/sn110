@@ -53,10 +53,10 @@ Compared with Strand's own firmware, the open firmware also:
   until it is switched off and on. The installer repairs these.
 - **DMX input from fast sources.** The node's DMX input needs at least
   2 ms between frames. Some consoles can send frames closer together, and
-  Strand's firmware then receives nothing
+  Strand's firmware then stops working: it receives nothing
   ([ETC support article](https://support.etcconnect.com/ETC/Getting_Started_with_ETC_and_FAQ/Problems_with_Strand_SN110_node_receiving_DMX)).
-  The open firmware still receives about every other frame, and shows a
-  warning on the display and web page while this happens.
+  The open firmware keeps working. It receives about every other frame,
+  and shows a warning on the display and web page while this happens.
   ([Details](docs/solutions/runtime-errors/dmx-input-fast-desk.md))
 - **DHCP with a static fallback.** The node asks for an address, and
   uses the static address if no DHCP server answers.
