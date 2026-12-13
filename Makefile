@@ -100,7 +100,7 @@ FUZZ_CC := $(shell \
         echo clang; \
     fi)
 
-.PHONY: test-tools flashread-bflt docker-flashread-bflt all clean test test-asan arm-test oabi-daemon bflt oabi-cgi cgi-bflt oabi-probe probe-bflt oabi-lcd-probe lcd-probe-bflt oabi-lcd-partial lcd-partial-bflt oabi-lcd-verify lcd-verify-bflt oabi-netsetup netsetup-bflt docker-build docker-test docker-shell docker-bflt docker-cgi-bflt docker-probe-bflt docker-lcd-probe-bflt docker-lcd-partial-bflt docker-lcd-verify-bflt docker-netsetup-bflt deploy-web fuzz-config fuzz-cgi help
+.PHONY: test-tools flashread-bflt docker-flashread-bflt rebootfix-bflt docker-rebootfix-bflt all clean test test-asan arm-test oabi-daemon bflt oabi-cgi cgi-bflt oabi-probe probe-bflt oabi-lcd-probe lcd-probe-bflt oabi-lcd-partial lcd-partial-bflt oabi-lcd-verify lcd-verify-bflt oabi-netsetup netsetup-bflt docker-build docker-test docker-shell docker-bflt docker-cgi-bflt docker-probe-bflt docker-lcd-probe-bflt docker-lcd-partial-bflt docker-lcd-verify-bflt docker-netsetup-bflt deploy-web fuzz-config fuzz-cgi help
 
 all: $(TARGET_BFLT)
 	@echo "Built $(TARGET_BFLT) ($$(wc -c < $(TARGET_BFLT)) bytes)"
@@ -273,6 +273,24 @@ build/flashread.bflt: build/flashread_reloc.elf tools/elf2bflt.py
 
 docker-flashread-bflt: docker-build
 	$(DOCKER_RUN) make flashread-bflt
+
+# rebootfix — repairs the reboot hang in the running Strand kernel (RAM only), run by install.sh
+REBOOTFIX_SRCS = src/oabi/crt0.S src/oabi/syscalls.S src/oabi/minilib.c src/rebootfix/rebootfix.c
+
+build/rebootfix_reloc.elf: $(REBOOTFIX_SRCS) src/oabi/flat.ld | build
+	$(ARM_CC) $(OABI_CFLAGS) \
+		-T src/oabi/flat.ld \
+		-Wl,--emit-relocs,--build-id=none \
+		-o $@ $(REBOOTFIX_SRCS) $(LIBGCC)
+	$(call check_armv4,$@)
+
+rebootfix-bflt: build/rebootfix.bflt
+
+build/rebootfix.bflt: build/rebootfix_reloc.elf tools/elf2bflt.py
+	python3 tools/elf2bflt.py $< $@
+
+docker-rebootfix-bflt: docker-build
+	$(DOCKER_RUN) make rebootfix-bflt
 
 # RCGT probe — on-device UART register experiment tool
 PROBE_SRCS = src/oabi/crt0.S src/oabi/syscalls.S src/oabi/minilib.c tests/rcgt_probe.c

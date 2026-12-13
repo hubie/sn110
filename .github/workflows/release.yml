@@ -39,7 +39,7 @@ jobs:
         run: make docker-test
 
       - name: Build device programs
-        run: make docker-bflt docker-cgi-bflt docker-flashread-bflt
+        run: make docker-bflt docker-cgi-bflt docker-flashread-bflt docker-rebootfix-bflt
 
       - name: Pack the bundle
         run: |
