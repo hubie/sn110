@@ -121,10 +121,10 @@ Upload binary to `/tmp/` (RAM disk) and run manually:
 
 ```bash
 # From your development machine:
-curl -T build/sn110dmx.bflt -u anonymous:anonymous ftp://<node-ip>/tmp/sn110dmx
+curl -T build/sn110dmx.bflt -u anonymous:anonymous ftp://192.168.0.71/tmp/sn110dmx
 
 # Telnet in and test:
-telnet <node-ip>
+telnet 192.168.0.71
 > # First, stop the existing daemon:
 > # (use nodecfg kill or find pid)
 > /tmp/sn110dmx
@@ -150,7 +150,7 @@ Only proceed after Level 2 testing is thoroughly successful.
 **Install procedure:**
 ```bash
 # One-command deploy from your development machine:
-./tools/install.sh <node-ip>
+./tools/install.sh 192.168.0.71
 
 # This script:
 # 1. Checks connectivity
@@ -164,7 +164,7 @@ Only proceed after Level 2 testing is thoroughly successful.
 **Rollback procedure:**
 ```bash
 # One-command restore from your development machine:
-./tools/restore.sh <node-ip>
+./tools/restore.sh 192.168.0.71
 
 # This restores the original Strand firmware from either:
 # - Your local backup (dump/firmware/usr/bin/lxnetdmx)
@@ -190,15 +190,15 @@ Only proceed after Level 2 testing is thoroughly successful.
 **Recovery:**
 ```bash
 # Quickest: run the restore script
-./tools/restore.sh <node-ip>
+./tools/restore.sh 192.168.0.71
 
 # Or manually via telnet + FTP:
-telnet <node-ip>
+telnet 192.168.0.71
 > rm /usr/bin/lxnetdmx
 
 # From another terminal, upload the original:
 curl -T dump/firmware/usr/bin/lxnetdmx -u anonymous:anonymous \
-  ftp://<node-ip>/usr/bin/lxnetdmx
+  ftp://192.168.0.71/usr/bin/lxnetdmx
 
 # The watchdog auto-restarts it within 10 seconds
 ```
@@ -303,5 +303,5 @@ Keep these files accessible at all times when working on the device:
 
 **Bookmark this command for emergency recovery:**
 ```bash
-curl -T dump/firmware/usr/bin/lxnetdmx -u anonymous:anonymous ftp://<node-ip>/usr/bin/lxnetdmx
+curl -T dump/firmware/usr/bin/lxnetdmx -u anonymous:anonymous ftp://192.168.0.71/usr/bin/lxnetdmx
 ```

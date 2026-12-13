@@ -4,11 +4,12 @@
 # Runs on your COMPUTER (not the device) to permanently install the
 # open firmware. Survives power cycles and reboots.
 #
-# Usage: ./tools/install.sh <ip_address>
+# Usage: ./tools/install.sh [ip_address]
 #        DRY_RUN=1 ./tools/install.sh <ip>   build and check only, do not flash
 #        YES=1 ./tools/install.sh <ip>       do not ask before flashing
 #        ALLOW_UNTESTED_BASE=1 ...           allow a Strand version that the
 #                                            firmware has not been tested on
+#        Default IP: 192.168.0.71 (the Strand factory default)
 #
 # Safe to run again: if the node already runs exactly this image, the
 # script says so and changes nothing.
@@ -56,7 +57,7 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 cd "$PROJECT_DIR"
 
-IP="${1:?Usage: $0 <node-ip>}"
+IP="${1:-192.168.0.71}"
 BINARY="build/sn110dmx.bflt"
 if [ -n "$BASE_CHK" ]; then
     FETCH_BASE=0
@@ -120,9 +121,9 @@ if ! ping -c 1 -W 3 "$IP" > /dev/null 2>&1; then
     echo "❌ Cannot reach $IP"
     echo ""
     echo "   If you're on a different subnet, add a route:"
-    echo "     sudo ip addr add <free-address-on-node-subnet>/24 dev <interface>"
+    echo "     sudo ip addr add 192.168.0.100/24 dev <interface>"
     echo "   or (macOS):"
-    echo "     sudo ifconfig <interface> alias <free-address-on-node-subnet> 255.255.255.0"
+    echo "     sudo ifconfig <interface> alias 192.168.0.100 255.255.255.0"
     exit 1
 fi
 echo "  ✅ Device reachable"

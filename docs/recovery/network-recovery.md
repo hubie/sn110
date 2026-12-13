@@ -167,7 +167,7 @@ If you have an identical, working SN110:
 
 ```bash
 # Telnet into the WORKING unit
-telnet <node-ip>
+telnet 192.168.0.71
 
 # Dump the main firmware flash block
 cat /dev/blk5 > /tmp/flash_dump.bin
@@ -176,7 +176,7 @@ cat /dev/blk5 > /tmp/flash_dump.bin
 Then download the dump via FTP:
 
 ```bash
-curl -o flash_dump.bin ftp://<node-ip>/tmp/flash_dump.bin
+curl -o flash_dump.bin ftp://192.168.0.71/tmp/flash_dump.bin
 ```
 
 Place the dump in your TFTP root as `image.bin` (or whatever filename the
