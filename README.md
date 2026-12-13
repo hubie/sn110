@@ -42,12 +42,11 @@ Compared with Strand's own firmware, the open firmware also:
 - **Faster DMX output.** Each port sends about 39 frames per second,
   near the maximum for a full 512-slot frame. Strand's firmware sends
   about 33.
-- **[Numerous](docs/solutions/runtime-errors/kernel-stack-bug-hang.md)
-  [stability](docs/solutions/runtime-errors/reboot-hang-sdram-burst.md)
-  [fixes](docs/solutions/runtime-errors/httpd-cgi-fd-leak.md).** Strand's
-  firmware can freeze, hang when it reboots, or stop answering after
-  repeated settings-page loads, until it is switched off and on. The
-  installer repairs these.
+- **Numerous stability fixes.** Strand's firmware can
+  [freeze](docs/solutions/runtime-errors/kernel-stack-bug-hang.md),
+  [hang when it reboots](docs/solutions/runtime-errors/reboot-hang-sdram-burst.md),
+  or [stop answering after repeated settings-page loads](docs/solutions/runtime-errors/httpd-cgi-fd-leak.md),
+  until it is switched off and on. The installer repairs these.
 - **DMX input from fast desks.** A desk set to its fastest DMX speed
   (ETC "Maximum") sends frames back to back, and Strand's firmware then
   receives nothing. The open firmware still gets about every other frame,

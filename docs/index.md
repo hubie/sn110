@@ -27,7 +27,7 @@ Compared with Strand's own firmware:
 | | Strand firmware | Open firmware |
 |---|---|---|
 | **DMX output rate** | about 33 frames/s | about 39 frames/s, near the maximum for 512 slots |
-| **Stability** | can freeze, hang when it reboots, or stop answering after repeated settings-page loads | [numerous](solutions/runtime-errors/kernel-stack-bug-hang.md) [stability](solutions/runtime-errors/reboot-hang-sdram-burst.md) [fixes](solutions/runtime-errors/httpd-cgi-fd-leak.md), made by the installer |
+| **Stability** | can [freeze](solutions/runtime-errors/kernel-stack-bug-hang.md), [hang when it reboots](solutions/runtime-errors/reboot-hang-sdram-burst.md), or [stop answering after repeated settings-page loads](solutions/runtime-errors/httpd-cgi-fd-leak.md) | numerous stability fixes, made by the installer |
 | **DMX input, desk at "Maximum" speed** | nothing ([ETC FAQ](https://support.etcconnect.com/ETC/Getting_Started_with_ETC_and_FAQ/Problems_with_Strand_SN110_node_receiving_DMX)) | about every other frame ([details](solutions/runtime-errors/dmx-input-fast-desk.md)); "Fast" gives every frame on both |
 | **Network address** | DHCP or static | DHCP with a static fallback, set from the web page |
 | **Output rate** | fixed | per port: maximum or slower, down to 1 frame/s |
