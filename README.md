@@ -39,6 +39,9 @@ status display.
 
 Compared with Strand's own firmware, the open firmware also:
 
+- **sACN (E1.31).** Strand's firmware only speaks ShowNet, which current
+  consoles do not use. The open firmware sends and receives sACN, so the
+  node works with today's consoles and lighting software.
 - **A display you can read at a glance.** Strand's LCD shows the name,
   the IP address and "DMX Out" or "DMX In" for each port. The open firmware
   also shows each port's universe, whether data is live, a countdown when
