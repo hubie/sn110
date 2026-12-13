@@ -42,28 +42,18 @@ Compared with Strand's own firmware, the open firmware also:
 - **Faster DMX output.** Each port sends about 39 frames per second,
   near the maximum for a full 512-slot frame. Strand's firmware sends
   about 33.
-- **No more random freezes.** Strand's kernel has a compiler bug in 49
-  functions: an interrupt at the wrong moment corrupts memory. With DMX
-  output running, a node could freeze after seconds or minutes until it was
-  switched off and on. The installer repairs the kernel.
-  ([Details](docs/solutions/runtime-errors/kernel-stack-bug-hang.md))
-- **Reboots that finish.** On Strand's kernel, about 2 in 5 reboots
-  (after an update, a settings change or a reboot from the web page) never
-  finish, and the node waits for a power cycle. Strand's own reboot page
-  tells you to power-cycle if nothing happens. With the open firmware: no
-  hangs in 41 test reboots.
-  ([Details](docs/solutions/runtime-errors/reboot-hang-sdram-burst.md))
+- **[Numerous](docs/solutions/runtime-errors/kernel-stack-bug-hang.md)
+  [stability](docs/solutions/runtime-errors/reboot-hang-sdram-burst.md)
+  [fixes](docs/solutions/runtime-errors/httpd-cgi-fd-leak.md).** Strand's
+  firmware can freeze, hang when it reboots, or stop answering after
+  repeated settings-page loads, until it is switched off and on. The
+  installer repairs these.
 - **DMX input from fast desks.** A desk set to its fastest DMX speed
   (ETC "Maximum") sends frames back to back, and Strand's firmware then
   receives nothing. The open firmware still gets about every other frame,
   and shows a warning on its display and web page while this happens.
   For every frame, use the desk's "Fast" setting, as ETC advises.
   ([Details](docs/solutions/runtime-errors/dmx-input-fast-desk.md))
-- **A web server that keeps running.** Strand's web server leaves two
-  files open each time a settings page is loaded. After about 125 loads it
-  runs out, and the whole node stops answering until it is switched off and
-  on. The installer repairs the web server.
-  ([Details](docs/solutions/runtime-errors/httpd-cgi-fd-leak.md))
 - **DHCP with a static fallback.** The node asks for an address, and
   uses the static address if no DHCP server answers.
 - **A display you can read at a glance.** Strand's LCD shows the name,
